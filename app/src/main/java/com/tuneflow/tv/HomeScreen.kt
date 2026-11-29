@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -65,6 +66,8 @@ import com.tuneflow.core.design.TuneFlowShapes
 import com.tuneflow.core.network.AlbumSummary
 import com.tuneflow.core.network.ArtistSummary
 import com.tuneflow.core.network.FavoritesBundle
+import com.tuneflow.core.network.HomeSectionId
+import com.tuneflow.core.network.HomeSectionOrder
 import com.tuneflow.core.network.PlaylistSummary
 import com.tuneflow.core.network.TrackFavoriteState
 import com.tuneflow.core.network.TrackFavoriteStore
@@ -99,10 +102,12 @@ fun HomeScreen(
     onShuffleLibrary: () -> Unit = {},
     preferredVideoServiceUrl: String,
     onPreferredVideoServiceUrlChanged: (String) -> Unit,
+    sectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteStates by favoriteStore.states.collectAsStateWithLifecycle()
+    val orderedSections = remember(sectionOrder) { HomeSectionOrder.normalize(sectionOrder) }
     val homeListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val videoHistoryRowState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val favoritesRowState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -145,9 +150,9 @@ fun HomeScreen(
             }
     }
 
-    LaunchedEffect(focusRestoreTarget, state) {
+    LaunchedEffect(focusRestoreTarget, state, orderedSections) {
         val target = focusRestoreTarget ?: return@LaunchedEffect
-        val location = state.copy(favorites = visibleFavorites).focusLocation(target)
+        val location = state.copy(favorites = visibleFavorites).focusLocation(target, orderedSections)
         if (location == null) {
             val categories =
                 when (target.kind) {
@@ -218,262 +223,89 @@ fun HomeScreen(
             }
         }
 
-        if (state.videoHistory.isNotEmpty()) {
-            item(key = "video-history-heading") { SectionHeading("Recently played videos") }
-            item(key = "video-history-row") {
-                HomeContentRow(
-                    items = state.visibleVideoHistory,
-                    listState = videoHistoryRowState,
-                    key = { _, video -> "video:${video.videoId}" },
-                    onShowAll = onOpenVideoHistory,
-                    hasMore = state.hasMoreVideoHistory,
-                    onLoadMore = viewModel::loadMoreVideoHistory,
-                ) { video ->
-                    HomeVideoCard(video = video, onClick = { onPlayVideo(video) })
-                }
+        val visibleSections =
+            orderedSections.filter { section ->
+                section != HomeSectionId.RecentlyPlayedVideos || state.videoHistory.isNotEmpty()
             }
-        }
-
-        item(key = "favorites-heading") { SectionHeading("Favorites") }
-        item(key = "favorites-row") {
-            FavoriteRail(
-                favorites = visibleFavorites,
-                listState = favoritesRowState,
-                focusRestoreTarget = focusRestoreTarget,
-                restoredItemFocusRequester = restoredItemFocusRequester,
-                onOpenAlbum = onOpenAlbum,
-                onPlayTrack = { track -> onPlayTracks(listOf(track), 0) },
-                onShowAll = { onOpenHomeCategory(HomeCategoryKind.Favorites) },
-                hasMore = state.rail(HomeCategoryKind.Favorites).hasMore,
-                isLoading = state.rail(HomeCategoryKind.Favorites).isLoading,
-                onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Favorites) },
-                showAllModifier =
-                    showAllFocusModifier(
-                        target = focusRestoreTarget,
-                        category = HomeCategoryKind.Favorites,
-                        focusRequester = restoredItemFocusRequester,
-                    ),
-            )
-        }
-
-        item(key = "favorites-status") {
-            HomeRailFeedback(
-                rail = state.rail(HomeCategoryKind.Favorites),
-                isEmpty = visibleFavorites.albums.isEmpty() && visibleFavorites.tracks.isEmpty(),
-                emptyMessage = "No favorite albums or tracks.",
-            ) {
-                viewModel.loadMoreRail(HomeCategoryKind.Favorites)
-            }
-        }
-
-        item(key = "recently-played-heading") { SectionHeading("Recently Played") }
-        item(key = "recently-played-row") {
-            HomeContentRow(
-                items = state.recentlyPlayedAlbums,
-                listState = recentlyPlayedRowState,
-                key = { _, album -> "recent-played-${album.id}" },
-                onShowAll = { onOpenHomeCategory(HomeCategoryKind.RecentlyPlayed) },
-                hasMore = state.rail(HomeCategoryKind.RecentlyPlayed).hasMore,
-                isLoading = state.rail(HomeCategoryKind.RecentlyPlayed).isLoading,
-                onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.RecentlyPlayed) },
-                showAllModifier =
-                    showAllFocusModifier(
-                        target = focusRestoreTarget,
-                        category = HomeCategoryKind.RecentlyPlayed,
-                        focusRequester = restoredItemFocusRequester,
-                    ),
-            ) { album ->
-                HomeAlbumCard(
-                    album = album,
-                    onClick = { onOpenAlbum(album.id) },
-                    modifier =
-                        itemFocusModifier(
-                            target = focusRestoreTarget,
-                            kind = BrowseFocusTargetKind.Album,
-                            id = album.id,
-                            focusRequester = restoredItemFocusRequester,
-                        ),
-                )
-            }
-        }
-
-        item(key = "recently-played-status") {
-            HomeRailFeedback(
-                rail = state.rail(HomeCategoryKind.RecentlyPlayed),
-                isEmpty = state.recentlyPlayedAlbums.isEmpty(),
-                emptyMessage = "No recently played albums.",
-            ) { viewModel.loadMoreRail(HomeCategoryKind.RecentlyPlayed) }
-        }
-
-        item(key = "recently-added-heading") { SectionHeading("Recently Added") }
-        item(key = "recently-added-row") {
-            val albums = state.recentlyAddedAlbums.ifEmpty { state.recentAlbums }
-            HomeContentRow(
-                items = albums,
-                listState = recentlyAddedRowState,
-                key = { _, album -> "recent-added-${album.id}" },
-                onShowAll = { onOpenHomeCategory(HomeCategoryKind.RecentlyAdded) },
-                hasMore = state.rail(HomeCategoryKind.RecentlyAdded).hasMore || state.rail(HomeCategoryKind.Albums).hasMore,
-                isLoading = state.rail(HomeCategoryKind.RecentlyAdded).isLoading || state.rail(HomeCategoryKind.Albums).isLoading,
-                onLoadMore = {
-                    if (state.rail(HomeCategoryKind.RecentlyAdded).hasMore) {
-                        viewModel.loadMoreRail(HomeCategoryKind.RecentlyAdded)
-                    } else {
-                        viewModel.loadMoreRail(HomeCategoryKind.Albums)
-                    }
-                },
-                showAllModifier =
-                    showAllFocusModifier(
-                        target = focusRestoreTarget,
-                        category = HomeCategoryKind.RecentlyAdded,
-                        focusRequester = restoredItemFocusRequester,
-                    ),
-            ) { album ->
-                HomeAlbumCard(
-                    album = album,
-                    onClick = { onOpenAlbum(album.id) },
-                    modifier =
-                        itemFocusModifier(
-                            target = focusRestoreTarget,
-                            kind = BrowseFocusTargetKind.Album,
-                            id = album.id,
-                            focusRequester = restoredItemFocusRequester,
-                        ),
-                )
-            }
-        }
-
-        item(key = "recently-added-status") {
-            val albums = state.recentlyAddedAlbums.ifEmpty { state.recentAlbums }
-            val railState =
-                if (state.rail(HomeCategoryKind.RecentlyAdded).isLoaded) {
-                    state.rail(HomeCategoryKind.RecentlyAdded)
-                } else {
-                    state.rail(HomeCategoryKind.Albums)
-                }
-            HomeRailFeedback(
-                rail = railState,
-                isEmpty = albums.isEmpty(),
-                emptyMessage = "No recently added albums.",
-            ) {
-                if (state.rail(HomeCategoryKind.RecentlyAdded).error != null) {
-                    viewModel.loadMoreRail(HomeCategoryKind.RecentlyAdded)
-                } else {
-                    viewModel.loadMoreRail(HomeCategoryKind.Albums)
-                }
-            }
-        }
-
-        item(key = "artists-heading") { SectionHeading("Artists") }
-        item(key = "artists-row") {
-            HomeContentRow(
-                items = state.artists,
-                listState = artistsRowState,
-                key = { _, artist -> artist.id },
-                onShowAll = { onOpenHomeCategory(HomeCategoryKind.Artists) },
-                hasMore = state.rail(HomeCategoryKind.Artists).hasMore,
-                isLoading = state.rail(HomeCategoryKind.Artists).isLoading,
-                onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Artists) },
-                showAllModifier =
-                    showAllFocusModifier(
-                        target = focusRestoreTarget,
-                        category = HomeCategoryKind.Artists,
-                        focusRequester = restoredItemFocusRequester,
-                    ),
-            ) { artist ->
-                HomeArtistCard(
-                    artist = artist,
-                    onClick = { onOpenArtist(artist.id) },
-                    modifier =
-                        itemFocusModifier(
-                            target = focusRestoreTarget,
-                            kind = BrowseFocusTargetKind.Artist,
-                            id = artist.id,
-                            focusRequester = restoredItemFocusRequester,
-                        ),
-                )
-            }
-        }
-
-        item(key = "artists-status") {
-            HomeRailFeedback(
-                rail = state.rail(HomeCategoryKind.Artists),
-                isEmpty = state.artists.isEmpty(),
-                emptyMessage = "No artists found.",
-            ) { viewModel.loadMoreRail(HomeCategoryKind.Artists) }
-        }
-        item(key = "playlists-heading") { SectionHeading("Playlists") }
-        item(key = "playlists-row") {
-            HomeContentRow(
-                items = state.playlists,
-                listState = playlistsRowState,
-                key = { _, playlist -> playlist.id },
-                onShowAll = { onOpenHomeCategory(HomeCategoryKind.Playlists) },
-                hasMore = state.rail(HomeCategoryKind.Playlists).hasMore,
-                isLoading = state.rail(HomeCategoryKind.Playlists).isLoading,
-                onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Playlists) },
-                showAllModifier =
-                    showAllFocusModifier(
-                        target = focusRestoreTarget,
-                        category = HomeCategoryKind.Playlists,
-                        focusRequester = restoredItemFocusRequester,
-                    ),
-            ) { playlist ->
-                HomePlaylistCard(
-                    playlist = playlist,
-                    onClick = { onOpenPlaylists(playlist.id) },
-                    modifier =
-                        itemFocusModifier(
-                            target = focusRestoreTarget,
-                            kind = BrowseFocusTargetKind.Playlist,
-                            id = playlist.id,
-                            focusRequester = restoredItemFocusRequester,
-                        ),
-                )
-            }
-        }
-
-        item(key = "playlists-status") {
-            HomeRailFeedback(
-                rail = state.rail(HomeCategoryKind.Playlists),
-                isEmpty = state.playlists.isEmpty(),
-                emptyMessage = "No playlists found.",
-            ) { viewModel.loadMoreRail(HomeCategoryKind.Playlists) }
-        }
-        item(key = "quick-actions-heading") { SectionHeading("Quick Actions") }
-        item(key = "quick-actions-row") {
-            LazyRow(
-                modifier = Modifier.focusGroup(),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                item {
-                    ActionCard(
-                        title = "Search",
-                        onClick = onOpenSearch,
-                        modifier = Modifier.homeBottomBoundaryItem(),
+        val bottomSection = visibleSections.lastOrNull()
+        visibleSections.forEach { section ->
+            val isBottomSection = section == bottomSection
+            when (section) {
+                HomeSectionId.RecentlyPlayedVideos ->
+                    homeVideoHistorySection(
+                        state = state,
+                        rowState = videoHistoryRowState,
+                        isBottomSection = isBottomSection,
+                        onOpenVideoHistory = onOpenVideoHistory,
+                        onPlayVideo = onPlayVideo,
+                        onLoadMore = viewModel::loadMoreVideoHistory,
                     )
-                }
-                item {
-                    ActionCard(
-                        title = "Browse Albums",
-                        onClick = onOpenAlbums,
-                        modifier = Modifier.homeBottomBoundaryItem(),
+                HomeSectionId.Favorites ->
+                    homeFavoritesSection(
+                        state = state,
+                        visibleFavorites = visibleFavorites,
+                        rowState = favoritesRowState,
+                        focusRestoreTarget = focusRestoreTarget,
+                        restoredItemFocusRequester = restoredItemFocusRequester,
+                        isBottomSection = isBottomSection,
+                        onOpenAlbum = onOpenAlbum,
+                        onPlayTrack = { track -> onPlayTracks(listOf(track), 0) },
+                        onOpenHomeCategory = onOpenHomeCategory,
+                        onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Favorites) },
                     )
-                }
-                item {
-                    ActionCard(
-                        title = "All Playlists",
-                        onClick = { onOpenPlaylists(null) },
-                        modifier = Modifier.homeBottomBoundaryItem(),
+                HomeSectionId.RecentlyPlayed ->
+                    homeRecentlyPlayedSection(
+                        state = state,
+                        rowState = recentlyPlayedRowState,
+                        focusRestoreTarget = focusRestoreTarget,
+                        restoredItemFocusRequester = restoredItemFocusRequester,
+                        isBottomSection = isBottomSection,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenHomeCategory = onOpenHomeCategory,
+                        onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.RecentlyPlayed) },
                     )
-                }
-                item {
-                    ActionCard(
-                        title = if (preferredVideoServiceUrl.isBlank()) "Video Service: Off" else "Video Service",
-                        onClick = { showPreferredVideoServiceDialog = true },
-                        modifier = Modifier.homeBottomBoundaryItem(),
+                HomeSectionId.RecentlyAdded ->
+                    homeRecentlyAddedSection(
+                        state = state,
+                        rowState = recentlyAddedRowState,
+                        focusRestoreTarget = focusRestoreTarget,
+                        restoredItemFocusRequester = restoredItemFocusRequester,
+                        isBottomSection = isBottomSection,
+                        onOpenAlbum = onOpenAlbum,
+                        onOpenHomeCategory = onOpenHomeCategory,
+                        onLoadMore = { category -> viewModel.loadMoreRail(category) },
                     )
-                }
+                HomeSectionId.Artists ->
+                    homeArtistsSection(
+                        state = state,
+                        rowState = artistsRowState,
+                        focusRestoreTarget = focusRestoreTarget,
+                        restoredItemFocusRequester = restoredItemFocusRequester,
+                        isBottomSection = isBottomSection,
+                        onOpenArtist = onOpenArtist,
+                        onOpenHomeCategory = onOpenHomeCategory,
+                        onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Artists) },
+                    )
+                HomeSectionId.Playlists ->
+                    homePlaylistsSection(
+                        state = state,
+                        rowState = playlistsRowState,
+                        focusRestoreTarget = focusRestoreTarget,
+                        restoredItemFocusRequester = restoredItemFocusRequester,
+                        isBottomSection = isBottomSection,
+                        onOpenPlaylists = onOpenPlaylists,
+                        onOpenHomeCategory = onOpenHomeCategory,
+                        onLoadMore = { viewModel.loadMoreRail(HomeCategoryKind.Playlists) },
+                    )
+                HomeSectionId.QuickActions ->
+                    homeQuickActionsSection(
+                        preferredVideoServiceUrl = preferredVideoServiceUrl,
+                        isBottomSection = isBottomSection,
+                        onOpenSearch = onOpenSearch,
+                        onOpenAlbums = onOpenAlbums,
+                        onOpenPlaylists = onOpenPlaylists,
+                        onOpenVideoServiceDialog = { showPreferredVideoServiceDialog = true },
+                    )
             }
         }
     }
@@ -487,18 +319,377 @@ fun HomeScreen(
     }
 }
 
-internal fun HomeUiState.focusLocation(target: BrowseFocusTarget): HomeFocusLocation? {
-    val sections = focusSections()
-    val sectionIndex = sections.indexOfFirst { it.matches(target) }
-    if (sectionIndex < 0) return null
-    val contentStartIndex = 1 + if (videoHistory.isNotEmpty()) 2 else 0
-    val section = sections[sectionIndex]
-    return HomeFocusLocation(
-        category = section.category,
-        sectionRowIndex = contentStartIndex + sectionIndex * 3 + 1,
-        rowItemIndex = section.focusItemIndex(target),
-    )
+private fun LazyListScope.homeVideoHistorySection(
+    state: HomeUiState,
+    rowState: LazyListState,
+    isBottomSection: Boolean,
+    onOpenVideoHistory: () -> Unit,
+    onPlayVideo: (VideoHistoryEntry) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    item(key = "video-history-heading") { SectionHeading("Recently played videos") }
+    item(key = "video-history-row") {
+        HomeContentRow(
+            items = state.visibleVideoHistory,
+            listState = rowState,
+            key = { _, video -> "video:${video.videoId}" },
+            onShowAll = onOpenVideoHistory,
+            hasMore = state.hasMoreVideoHistory,
+            onLoadMore = onLoadMore,
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        ) { video ->
+            HomeVideoCard(video = video, onClick = { onPlayVideo(video) })
+        }
+    }
 }
+
+private fun LazyListScope.homeFavoritesSection(
+    state: HomeUiState,
+    visibleFavorites: FavoritesBundle,
+    rowState: LazyListState,
+    focusRestoreTarget: BrowseFocusTarget?,
+    restoredItemFocusRequester: FocusRequester,
+    isBottomSection: Boolean,
+    onOpenAlbum: (String) -> Unit,
+    onPlayTrack: (TrackSummary) -> Unit,
+    onOpenHomeCategory: (HomeCategoryKind) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    item(key = "favorites-heading") { SectionHeading("Favorites") }
+    item(key = "favorites-row") {
+        FavoriteRail(
+            favorites = visibleFavorites,
+            listState = rowState,
+            focusRestoreTarget = focusRestoreTarget,
+            restoredItemFocusRequester = restoredItemFocusRequester,
+            onOpenAlbum = onOpenAlbum,
+            onPlayTrack = onPlayTrack,
+            onShowAll = { onOpenHomeCategory(HomeCategoryKind.Favorites) },
+            hasMore = state.rail(HomeCategoryKind.Favorites).hasMore,
+            isLoading = state.rail(HomeCategoryKind.Favorites).isLoading,
+            onLoadMore = onLoadMore,
+            showAllModifier =
+                showAllFocusModifier(
+                    target = focusRestoreTarget,
+                    category = HomeCategoryKind.Favorites,
+                    focusRequester = restoredItemFocusRequester,
+                ),
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        )
+    }
+    item(key = "favorites-status") {
+        HomeRailFeedback(
+            rail = state.rail(HomeCategoryKind.Favorites),
+            isEmpty = visibleFavorites.albums.isEmpty() && visibleFavorites.tracks.isEmpty(),
+            emptyMessage = "No favorite albums or tracks.",
+            onRetry = onLoadMore,
+        )
+    }
+}
+
+private fun LazyListScope.homeRecentlyPlayedSection(
+    state: HomeUiState,
+    rowState: LazyListState,
+    focusRestoreTarget: BrowseFocusTarget?,
+    restoredItemFocusRequester: FocusRequester,
+    isBottomSection: Boolean,
+    onOpenAlbum: (String) -> Unit,
+    onOpenHomeCategory: (HomeCategoryKind) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    item(key = "recently-played-heading") { SectionHeading("Recently Played") }
+    item(key = "recently-played-row") {
+        HomeContentRow(
+            items = state.recentlyPlayedAlbums,
+            listState = rowState,
+            key = { _, album -> "recent-played-${album.id}" },
+            onShowAll = { onOpenHomeCategory(HomeCategoryKind.RecentlyPlayed) },
+            hasMore = state.rail(HomeCategoryKind.RecentlyPlayed).hasMore,
+            isLoading = state.rail(HomeCategoryKind.RecentlyPlayed).isLoading,
+            onLoadMore = onLoadMore,
+            showAllModifier =
+                showAllFocusModifier(
+                    target = focusRestoreTarget,
+                    category = HomeCategoryKind.RecentlyPlayed,
+                    focusRequester = restoredItemFocusRequester,
+                ),
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        ) { album ->
+            HomeAlbumCard(
+                album = album,
+                onClick = { onOpenAlbum(album.id) },
+                modifier =
+                    itemFocusModifier(
+                        target = focusRestoreTarget,
+                        kind = BrowseFocusTargetKind.Album,
+                        id = album.id,
+                        focusRequester = restoredItemFocusRequester,
+                    ),
+            )
+        }
+    }
+    item(key = "recently-played-status") {
+        HomeRailFeedback(
+            rail = state.rail(HomeCategoryKind.RecentlyPlayed),
+            isEmpty = state.recentlyPlayedAlbums.isEmpty(),
+            emptyMessage = "No recently played albums.",
+            onRetry = onLoadMore,
+        )
+    }
+}
+
+private fun LazyListScope.homeRecentlyAddedSection(
+    state: HomeUiState,
+    rowState: LazyListState,
+    focusRestoreTarget: BrowseFocusTarget?,
+    restoredItemFocusRequester: FocusRequester,
+    isBottomSection: Boolean,
+    onOpenAlbum: (String) -> Unit,
+    onOpenHomeCategory: (HomeCategoryKind) -> Unit,
+    onLoadMore: (HomeCategoryKind) -> Unit,
+) {
+    item(key = "recently-added-heading") { SectionHeading("Recently Added") }
+    item(key = "recently-added-row") {
+        val albums = state.recentlyAddedAlbums.ifEmpty { state.recentAlbums }
+        HomeContentRow(
+            items = albums,
+            listState = rowState,
+            key = { _, album -> "recent-added-${album.id}" },
+            onShowAll = { onOpenHomeCategory(HomeCategoryKind.RecentlyAdded) },
+            hasMore = state.rail(HomeCategoryKind.RecentlyAdded).hasMore || state.rail(HomeCategoryKind.Albums).hasMore,
+            isLoading = state.rail(HomeCategoryKind.RecentlyAdded).isLoading || state.rail(HomeCategoryKind.Albums).isLoading,
+            onLoadMore = {
+                if (state.rail(HomeCategoryKind.RecentlyAdded).hasMore) {
+                    onLoadMore(HomeCategoryKind.RecentlyAdded)
+                } else {
+                    onLoadMore(HomeCategoryKind.Albums)
+                }
+            },
+            showAllModifier =
+                showAllFocusModifier(
+                    target = focusRestoreTarget,
+                    category = HomeCategoryKind.RecentlyAdded,
+                    focusRequester = restoredItemFocusRequester,
+                ),
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        ) { album ->
+            HomeAlbumCard(
+                album = album,
+                onClick = { onOpenAlbum(album.id) },
+                modifier =
+                    itemFocusModifier(
+                        target = focusRestoreTarget,
+                        kind = BrowseFocusTargetKind.Album,
+                        id = album.id,
+                        focusRequester = restoredItemFocusRequester,
+                    ),
+            )
+        }
+    }
+    item(key = "recently-added-status") {
+        val albums = state.recentlyAddedAlbums.ifEmpty { state.recentAlbums }
+        val railState =
+            if (state.rail(HomeCategoryKind.RecentlyAdded).isLoaded) {
+                state.rail(HomeCategoryKind.RecentlyAdded)
+            } else {
+                state.rail(HomeCategoryKind.Albums)
+            }
+        HomeRailFeedback(
+            rail = railState,
+            isEmpty = albums.isEmpty(),
+            emptyMessage = "No recently added albums.",
+        ) {
+            if (state.rail(HomeCategoryKind.RecentlyAdded).error != null) {
+                onLoadMore(HomeCategoryKind.RecentlyAdded)
+            } else {
+                onLoadMore(HomeCategoryKind.Albums)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.homeArtistsSection(
+    state: HomeUiState,
+    rowState: LazyListState,
+    focusRestoreTarget: BrowseFocusTarget?,
+    restoredItemFocusRequester: FocusRequester,
+    isBottomSection: Boolean,
+    onOpenArtist: (String) -> Unit,
+    onOpenHomeCategory: (HomeCategoryKind) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    item(key = "artists-heading") { SectionHeading("Artists") }
+    item(key = "artists-row") {
+        HomeContentRow(
+            items = state.artists,
+            listState = rowState,
+            key = { _, artist -> artist.id },
+            onShowAll = { onOpenHomeCategory(HomeCategoryKind.Artists) },
+            hasMore = state.rail(HomeCategoryKind.Artists).hasMore,
+            isLoading = state.rail(HomeCategoryKind.Artists).isLoading,
+            onLoadMore = onLoadMore,
+            showAllModifier =
+                showAllFocusModifier(
+                    target = focusRestoreTarget,
+                    category = HomeCategoryKind.Artists,
+                    focusRequester = restoredItemFocusRequester,
+                ),
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        ) { artist ->
+            HomeArtistCard(
+                artist = artist,
+                onClick = { onOpenArtist(artist.id) },
+                modifier =
+                    itemFocusModifier(
+                        target = focusRestoreTarget,
+                        kind = BrowseFocusTargetKind.Artist,
+                        id = artist.id,
+                        focusRequester = restoredItemFocusRequester,
+                    ),
+            )
+        }
+    }
+    item(key = "artists-status") {
+        HomeRailFeedback(
+            rail = state.rail(HomeCategoryKind.Artists),
+            isEmpty = state.artists.isEmpty(),
+            emptyMessage = "No artists found.",
+            onRetry = onLoadMore,
+        )
+    }
+}
+
+private fun LazyListScope.homePlaylistsSection(
+    state: HomeUiState,
+    rowState: LazyListState,
+    focusRestoreTarget: BrowseFocusTarget?,
+    restoredItemFocusRequester: FocusRequester,
+    isBottomSection: Boolean,
+    onOpenPlaylists: (String?) -> Unit,
+    onOpenHomeCategory: (HomeCategoryKind) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    item(key = "playlists-heading") { SectionHeading("Playlists") }
+    item(key = "playlists-row") {
+        HomeContentRow(
+            items = state.playlists,
+            listState = rowState,
+            key = { _, playlist -> playlist.id },
+            onShowAll = { onOpenHomeCategory(HomeCategoryKind.Playlists) },
+            hasMore = state.rail(HomeCategoryKind.Playlists).hasMore,
+            isLoading = state.rail(HomeCategoryKind.Playlists).isLoading,
+            onLoadMore = onLoadMore,
+            showAllModifier =
+                showAllFocusModifier(
+                    target = focusRestoreTarget,
+                    category = HomeCategoryKind.Playlists,
+                    focusRequester = restoredItemFocusRequester,
+                ),
+            modifier = Modifier.homeBottomBoundaryItem(isBottomSection),
+        ) { playlist ->
+            HomePlaylistCard(
+                playlist = playlist,
+                onClick = { onOpenPlaylists(playlist.id) },
+                modifier =
+                    itemFocusModifier(
+                        target = focusRestoreTarget,
+                        kind = BrowseFocusTargetKind.Playlist,
+                        id = playlist.id,
+                        focusRequester = restoredItemFocusRequester,
+                    ),
+            )
+        }
+    }
+    item(key = "playlists-status") {
+        HomeRailFeedback(
+            rail = state.rail(HomeCategoryKind.Playlists),
+            isEmpty = state.playlists.isEmpty(),
+            emptyMessage = "No playlists found.",
+            onRetry = onLoadMore,
+        )
+    }
+}
+
+private fun LazyListScope.homeQuickActionsSection(
+    preferredVideoServiceUrl: String,
+    isBottomSection: Boolean,
+    onOpenSearch: () -> Unit,
+    onOpenAlbums: () -> Unit,
+    onOpenPlaylists: (String?) -> Unit,
+    onOpenVideoServiceDialog: () -> Unit,
+) {
+    item(key = "quick-actions-heading") { SectionHeading("Quick Actions") }
+    item(key = "quick-actions-row") {
+        LazyRow(
+            modifier = Modifier.focusGroup().homeBottomBoundaryItem(isBottomSection),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item {
+                ActionCard(
+                    title = "Search",
+                    onClick = onOpenSearch,
+                )
+            }
+            item {
+                ActionCard(
+                    title = "Browse Albums",
+                    onClick = onOpenAlbums,
+                )
+            }
+            item {
+                ActionCard(
+                    title = "All Playlists",
+                    onClick = { onOpenPlaylists(null) },
+                )
+            }
+            item {
+                ActionCard(
+                    title = if (preferredVideoServiceUrl.isBlank()) "Video Service: Off" else "Video Service",
+                    onClick = onOpenVideoServiceDialog,
+                )
+            }
+        }
+    }
+}
+
+internal fun HomeUiState.focusLocation(
+    target: BrowseFocusTarget,
+    sectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
+): HomeFocusLocation? {
+    val sectionsByKind = focusSections().associateBy { it.category }
+    var currentIndex = 1 + if (shuffleError != null) 1 else 0
+    for (sectionId in HomeSectionOrder.normalize(sectionOrder)) {
+        val itemCount =
+            when (sectionId) {
+                HomeSectionId.RecentlyPlayedVideos -> if (videoHistory.isNotEmpty()) 2 else 0
+                HomeSectionId.QuickActions -> 2
+                else -> 3
+            }
+        val category = sectionId.toFocusCategory()
+        val focusSection = category?.let(sectionsByKind::get)
+        if (focusSection != null && focusSection.matches(target)) {
+            return HomeFocusLocation(
+                category = focusSection.category,
+                sectionRowIndex = currentIndex + 1,
+                rowItemIndex = focusSection.focusItemIndex(target),
+            )
+        }
+        currentIndex += itemCount
+    }
+    return null
+}
+
+private fun HomeSectionId.toFocusCategory(): HomeCategoryKind? =
+    when (this) {
+        HomeSectionId.Favorites -> HomeCategoryKind.Favorites
+        HomeSectionId.RecentlyPlayed -> HomeCategoryKind.RecentlyPlayed
+        HomeSectionId.RecentlyAdded -> HomeCategoryKind.RecentlyAdded
+        HomeSectionId.Artists -> HomeCategoryKind.Artists
+        HomeSectionId.Playlists -> HomeCategoryKind.Playlists
+        HomeSectionId.RecentlyPlayedVideos,
+        HomeSectionId.QuickActions,
+        -> null
+    }
 
 internal data class HomeFocusLocation(
     val category: HomeCategoryKind,
@@ -597,6 +788,7 @@ private fun <T> HomeContentRow(
     isLoading: Boolean = false,
     onLoadMore: () -> Unit = {},
     showAllModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     itemContent: @Composable (T) -> Unit,
 ) {
     val showAllRequester = remember { FocusRequester() }
@@ -612,7 +804,7 @@ private fun <T> HomeContentRow(
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.heightIn(min = 300.dp).focusGroup(),
+        modifier = modifier.heightIn(min = 300.dp).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         itemsIndexed(items, key = key) { _, item ->
@@ -835,6 +1027,7 @@ private fun FavoriteRail(
     isLoading: Boolean,
     onLoadMore: () -> Unit,
     showAllModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val favoriteAlbums = favorites.albums
     val favoriteTracks = favorites.tracks
@@ -852,7 +1045,7 @@ private fun FavoriteRail(
 
     LazyRow(
         state = listState,
-        modifier = Modifier.heightIn(min = 300.dp).focusGroup(),
+        modifier = modifier.heightIn(min = 300.dp).focusGroup(),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         items(favoriteAlbums, key = { "album-${it.id}" }) { album ->
@@ -1273,9 +1466,12 @@ private fun FocusCard(
     }
 }
 
-private fun Modifier.homeBottomBoundaryItem(): Modifier =
-    onPreviewKeyEvent { event ->
-        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-
-        event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+private fun Modifier.homeBottomBoundaryItem(enabled: Boolean): Modifier =
+    if (enabled) {
+        onPreviewKeyEvent { event ->
+            event.type == KeyEventType.KeyDown &&
+                event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_DOWN
+        }
+    } else {
+        Modifier
     }

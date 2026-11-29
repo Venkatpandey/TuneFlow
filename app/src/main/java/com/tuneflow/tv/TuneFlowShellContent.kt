@@ -18,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.IntRect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tuneflow.core.design.LocalTuneFlowMotion
+import com.tuneflow.core.network.HomeSectionId
+import com.tuneflow.core.network.HomeSectionOrder
 import com.tuneflow.core.network.PlaylistFavoriteStore
 import com.tuneflow.core.network.TrackFavoriteStore
 import com.tuneflow.core.player.PlaybackQueue
@@ -71,6 +73,7 @@ internal fun ShellContent(
     onShufflePlaylistTracks: (String, String, List<com.tuneflow.core.network.TrackSummary>) -> Unit,
     preferredVideoServiceUrl: String,
     onPreferredVideoServiceUrlChanged: (String) -> Unit,
+    homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
 ) {
     val motion = LocalTuneFlowMotion.current
     val transitionState = ShellContentTransitionState(currentDestination, navigationDepth)
@@ -144,6 +147,7 @@ internal fun ShellContent(
                     },
                     preferredVideoServiceUrl = preferredVideoServiceUrl,
                     onPreferredVideoServiceUrlChanged = onPreferredVideoServiceUrlChanged,
+                    sectionOrder = homeSectionOrder,
                 )
             }
             ShellDestination.VideoHistory -> {
