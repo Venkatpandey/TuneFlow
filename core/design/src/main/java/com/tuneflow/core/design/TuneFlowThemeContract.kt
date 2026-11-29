@@ -13,18 +13,24 @@ enum class TuneFlowThemeId(
 ) {
     Default(rawId = "default", displayName = "Default"),
     PlainDark(rawId = "plain_dark", displayName = "Plain Dark"),
-    BananaBob(rawId = "bananabob", displayName = "bananabob"),
+    RedHot(rawId = "red_hot", displayName = "Red Hot"),
     Matrix(rawId = "matrix", displayName = "Matrix"),
+    Yellow(rawId = "yellow", displayName = "Yellow"),
+    PacificOceanBlue(rawId = "pacific_ocean_blue", displayName = "Pacific Ocean Blue"),
     ;
 
     companion object {
         fun fromId(id: String?): TuneFlowThemeId {
             if (id.isNullOrBlank()) return Default
-            return entries.firstOrNull {
-                it.rawId.equals(id, ignoreCase = true) ||
-                    it.name.equals(id, ignoreCase = true) ||
-                    it.displayName.equals(id, ignoreCase = true)
-            } ?: Default
+            return when {
+                id.equals("bananabob", ignoreCase = true) -> RedHot
+                else ->
+                    entries.firstOrNull {
+                        it.rawId.equals(id, ignoreCase = true) ||
+                            it.name.equals(id, ignoreCase = true) ||
+                            it.displayName.equals(id, ignoreCase = true)
+                    } ?: Default
+            }
         }
     }
 }
@@ -130,7 +136,7 @@ val PlainDarkScheme: ColorScheme =
         scrim = Color.Black,
     )
 
-val BananaBobScheme: ColorScheme =
+val RedHotScheme: ColorScheme =
     darkColorScheme(
         primary = Color(0xFFFFFFFF),
         onPrimary = Color(0xFF333333),
@@ -210,6 +216,86 @@ val MatrixScheme: ColorScheme =
         scrim = Color.Black,
     )
 
+val YellowScheme: ColorScheme =
+    darkColorScheme(
+        primary = Color(0xFFFFD60A),
+        onPrimary = Color(0xFF241D00),
+        primaryContainer = Color(0xFF3D3208),
+        onPrimaryContainer = Color(0xFFFFE866),
+        inversePrimary = Color(0xFF8A6F00),
+        secondary = Color(0xFFF5C400),
+        onSecondary = Color(0xFF241D00),
+        secondaryContainer = Color(0xFF332B0B),
+        onSecondaryContainer = Color(0xFFFFF099),
+        tertiary = Color(0xFFF9E076),
+        onTertiary = Color(0xFF241D00),
+        tertiaryContainer = Color(0xFF3A3210),
+        onTertiaryContainer = Color(0xFFFFF5BF),
+        background = Color(0xFF121004),
+        onBackground = Color(0xFFFFE548),
+        surface = Color(0xFF1B1808),
+        onSurface = Color(0xFFFFE548),
+        surfaceVariant = Color(0xFF2E280E),
+        onSurfaceVariant = Color(0xFFE6D47A),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFFFFE548),
+        inverseOnSurface = Color(0xFF241D00),
+        surfaceDim = Color(0xFF0E0C03),
+        surfaceBright = Color(0xFF3A3312),
+        surfaceContainerLowest = Color(0xFF0A0902),
+        surfaceContainerLow = Color(0xFF161306),
+        surfaceContainer = Color(0xFF1F1B09),
+        surfaceContainerHigh = Color(0xFF28230C),
+        surfaceContainerHighest = Color(0xFF332D10),
+        outline = Color(0xFFB89B1E),
+        outlineVariant = Color(0xFF3B3310),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        scrim = Color.Black,
+    )
+
+val PacificOceanBlueScheme: ColorScheme =
+    darkColorScheme(
+        primary = Color(0xFF56CFE1),
+        onPrimary = Color(0xFF002333),
+        primaryContainer = Color(0xFF064873),
+        onPrimaryContainer = Color(0xFFD6F7FC),
+        inversePrimary = Color(0xFF006494),
+        secondary = Color(0xFF80DEEA),
+        onSecondary = Color(0xFF002333),
+        secondaryContainer = Color(0xFF053D61),
+        onSecondaryContainer = Color(0xFFD8F3FF),
+        tertiary = Color(0xFF90E0EF),
+        onTertiary = Color(0xFF002333),
+        tertiaryContainer = Color(0xFF084B75),
+        onTertiaryContainer = Color(0xFFE0F7FA),
+        background = Color(0xFF013A63),
+        onBackground = Color(0xFFFFFFFF),
+        surface = Color(0xFF012A4A),
+        onSurface = Color(0xFFFFFFFF),
+        surfaceVariant = Color(0xFF0B4F7A),
+        onSurfaceVariant = Color(0xFFCBE7F5),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFFFFFFFF),
+        inverseOnSurface = Color(0xFF012A4A),
+        surfaceDim = Color(0xFF012038),
+        surfaceBright = Color(0xFF0E5A8A),
+        surfaceContainerLowest = Color(0xFF01192D),
+        surfaceContainerLow = Color(0xFF012642),
+        surfaceContainer = Color(0xFF023154),
+        surfaceContainerHigh = Color(0xFF053D66),
+        surfaceContainerHighest = Color(0xFF0A4B7A),
+        outline = Color(0xFF6BB6D9),
+        outlineVariant = Color(0xFF0E4A73),
+        error = Color(0xFFFFB4AB),
+        onError = Color(0xFF690005),
+        errorContainer = Color(0xFF93000A),
+        onErrorContainer = Color(0xFFFFDAD6),
+        scrim = Color.Black,
+    )
+
 object TuneFlowThemes {
     val Default =
         TuneFlowThemeDefinition(
@@ -243,12 +329,12 @@ object TuneFlowThemes {
             artworkTreatment = ArtworkTreatment.HighContrastBorder,
         )
 
-    val BananaBob =
+    val RedHot =
         TuneFlowThemeDefinition(
-            id = TuneFlowThemeId.BananaBob,
-            displayName = "bananabob",
+            id = TuneFlowThemeId.RedHot,
+            displayName = "Red Hot",
             description = "Crimson red background with white text and charcoal highlights",
-            colorScheme = BananaBobScheme,
+            colorScheme = RedHotScheme,
             previewColors =
                 ThemePreviewColors(
                     background = Color(0xFF990000),
@@ -275,7 +361,40 @@ object TuneFlowThemes {
             artworkTreatment = ArtworkTreatment.HighContrastBorder,
         )
 
-    val all: List<TuneFlowThemeDefinition> = listOf(Default, PlainDark, BananaBob, Matrix)
+    val Yellow =
+        TuneFlowThemeDefinition(
+            id = TuneFlowThemeId.Yellow,
+            displayName = "Yellow",
+            description = "Vibrant banana yellow accents and text on deep obsidian surfaces",
+            colorScheme = YellowScheme,
+            previewColors =
+                ThemePreviewColors(
+                    background = Color(0xFF121004),
+                    surface = Color(0xFF1B1808),
+                    highlight = Color(0xFFFFD60A),
+                    text = Color(0xFFFFE548),
+                ),
+            artworkTreatment = ArtworkTreatment.HighContrastBorder,
+        )
+
+    val PacificOceanBlue =
+        TuneFlowThemeDefinition(
+            id = TuneFlowThemeId.PacificOceanBlue,
+            displayName = "Pacific Ocean Blue",
+            description = "Deep Pacific blue surfaces with crisp white text and aqua highlights",
+            colorScheme = PacificOceanBlueScheme,
+            previewColors =
+                ThemePreviewColors(
+                    background = Color(0xFF013A63),
+                    surface = Color(0xFF012A4A),
+                    highlight = Color(0xFF56CFE1),
+                    text = Color(0xFFFFFFFF),
+                ),
+            artworkTreatment = ArtworkTreatment.Standard,
+        )
+
+    val all: List<TuneFlowThemeDefinition> =
+        listOf(Default, PlainDark, RedHot, Matrix, Yellow, PacificOceanBlue)
 
     fun fromId(id: String?): TuneFlowThemeDefinition {
         val resolvedId = TuneFlowThemeId.fromId(id)
