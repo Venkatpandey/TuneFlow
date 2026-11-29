@@ -54,6 +54,7 @@ import com.tuneflow.core.design.ThemePreviewColors
 import com.tuneflow.core.design.TuneFlowActionSurface
 import com.tuneflow.core.design.TuneFlowShapes
 import com.tuneflow.core.design.TuneFlowThemeDefinition
+import com.tuneflow.core.design.TuneFlowThemeId
 import com.tuneflow.core.design.TuneFlowThemes
 import com.tuneflow.core.network.MotionPreference
 import com.tuneflow.core.network.ScreenScaleOption
@@ -69,13 +70,14 @@ internal fun AppSettingsDialog(
     currentMotionPreference: MotionPreference = MotionPreference.System,
     onMotionPreferenceSelected: ((MotionPreference) -> Unit)? = null,
 ) {
-    var selectedThemeId by rememberSaveable { mutableStateOf(currentThemeId) }
+    val resolvedCurrentThemeId = remember(currentThemeId) { TuneFlowThemeId.fromId(currentThemeId).rawId }
+    var selectedThemeId by rememberSaveable { mutableStateOf(resolvedCurrentThemeId) }
     var selectedScale by rememberSaveable { mutableStateOf(currentScreenScale) }
     var selectedMotion by rememberSaveable { mutableStateOf(currentMotionPreference) }
     val initialFocusRequester = remember { FocusRequester() }
     val initialIndex =
         remember {
-            val idx = TuneFlowThemes.all.indexOfFirst { it.id.rawId.equals(currentThemeId, ignoreCase = true) }
+            val idx = TuneFlowThemes.all.indexOfFirst { it.id.rawId.equals(resolvedCurrentThemeId, ignoreCase = true) }
             if (idx >= 0) idx else 0
         }
     var hasRequestedInitialFocus by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +131,7 @@ internal fun AppSettingsDialog(
                             ThemeSelectionCard(
                                 theme = theme,
                                 isChecked = theme.id.rawId.equals(selectedThemeId, ignoreCase = true),
-                                isApplied = theme.id.rawId.equals(currentThemeId, ignoreCase = true),
+                                isApplied = theme.id.rawId.equals(resolvedCurrentThemeId, ignoreCase = true),
                                 onClick = {
                                     selectedThemeId = theme.id.rawId
                                     onPreviewTheme(theme.id.rawId)
