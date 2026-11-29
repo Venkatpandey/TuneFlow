@@ -3,6 +3,7 @@ package com.tuneflow.tv
 import com.tuneflow.core.network.AlbumDto
 import com.tuneflow.core.network.AlbumSummary
 import com.tuneflow.core.network.ArtistDto
+import com.tuneflow.core.network.HomeSectionId
 import com.tuneflow.core.network.NavidromeClient
 import com.tuneflow.core.network.NavidromeClientProvider
 import com.tuneflow.core.network.NetworkResult
@@ -241,6 +242,73 @@ class HomeViewModelTest {
                 BrowseFocusTarget(BrowseFocusTargetKind.HomeCategory, HomeCategoryKind.Playlists.name),
             )?.sectionRowIndex,
         )
+    }
+
+    @Test
+    fun focusRestorationRespectsCustomSectionOrder() {
+        val recentAlbums = listOf(AlbumSummary(id = "recent-1", title = "Recent 1", artist = "Artist", coverArtId = null))
+        val addedAlbums = listOf(AlbumSummary(id = "added-1", title = "Added 1", artist = "Artist", coverArtId = null))
+        val customOrder =
+            listOf(
+                HomeSectionId.RecentlyPlayed,
+                HomeSectionId.QuickActions,
+                HomeSectionId.RecentlyAdded,
+                HomeSectionId.RecentlyPlayedVideos,
+                HomeSectionId.Favorites,
+                HomeSectionId.Artists,
+                HomeSectionId.Playlists,
+            )
+        val state =
+            HomeUiState(
+                recentlyPlayedAlbums = recentAlbums,
+                recentlyAddedAlbums = addedAlbums,
+            )
+
+        // Hero (0), RecentlyPlayed: heading(1), row(2), status(3)
+        val recentLocation = state.focusLocation(BrowseFocusTarget(BrowseFocusTargetKind.Album, "recent-1"), customOrder)
+        assertEquals(HomeCategoryKind.RecentlyPlayed, recentLocation?.category)
+        assertEquals(2, recentLocation?.sectionRowIndex)
+        assertEquals(0, recentLocation?.rowItemIndex)
+
+        // QuickActions: heading(4), row(5); RecentlyAdded: heading(6), row(7), status(8)
+        val addedLocation = state.focusLocation(BrowseFocusTarget(BrowseFocusTargetKind.Album, "added-1"), customOrder)
+        assertEquals(HomeCategoryKind.RecentlyAdded, addedLocation?.category)
+        assertEquals(7, addedLocation?.sectionRowIndex)
+        assertEquals(0, addedLocation?.rowItemIndex)
+
+        // With videoHistory empty, RecentlyPlayedVideos adds 0 items, so Favorites row is at 9 + 1 = 10
+        val favoritesLocation =
+            state.focusLocation(
+                BrowseFocusTarget(BrowseFocusTargetKind.HomeCategory, HomeCategoryKind.Favorites.name),
+                customOrder,
+            )
+        assertEquals(10, favoritesLocation?.sectionRowIndex)
+
+        // With videoHistory populated, RecentlyPlayedVideos adds 2 items, shifting Favorites row to 12
+        val videoState =
+            state.copy(
+                videoHistory =
+                    listOf(
+                        VideoHistoryEntry(
+                            trackId = "t1",
+                            provider = "youtube",
+                            videoId = "v1234567890",
+                            title = "Video",
+                            publisher = "Pub",
+                            thumbnailUrl = null,
+                            durationMs = 1000L,
+                            viewCount = 10L,
+                            mappingUpdatedAt = "2026-09-01T00:00:00Z",
+                            lastPlayedAt = "2026-09-01T00:00:00Z",
+                        ),
+                    ),
+            )
+        val shiftedFavorites =
+            videoState.focusLocation(
+                BrowseFocusTarget(BrowseFocusTargetKind.HomeCategory, HomeCategoryKind.Favorites.name),
+                customOrder,
+            )
+        assertEquals(12, shiftedFavorites?.sectionRowIndex)
     }
 
     @Test

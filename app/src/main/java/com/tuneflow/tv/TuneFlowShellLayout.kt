@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import com.tuneflow.core.design.TuneFlowActionSurface
 import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
+import com.tuneflow.core.network.HomeSectionId
+import com.tuneflow.core.network.HomeSectionOrder
 import com.tuneflow.core.network.PlaylistFavoriteStore
 import com.tuneflow.core.network.ScreenScaleOption
 import com.tuneflow.core.network.TrackFavoriteStore
@@ -138,6 +140,7 @@ internal fun TuneFlowShellLayout(
     showExitPrompt: Boolean,
     favoriteErrorMessage: String?,
     onOpenAbout: () -> Unit,
+    homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
 ) {
     val videoSurfacePlayer by videoViewModel.surfacePlayer.collectAsState()
     var videoViewportBounds by remember { mutableStateOf<IntRect?>(null) }
@@ -244,6 +247,7 @@ internal fun TuneFlowShellLayout(
                                 onShufflePlaylistTracks = onShufflePlaylistTracks,
                                 preferredVideoServiceUrl = preferredVideoServiceUrl,
                                 onPreferredVideoServiceUrlChanged = onPreferredVideoServiceUrlChanged,
+                                homeSectionOrder = homeSectionOrder,
                             )
                         }
                     }
