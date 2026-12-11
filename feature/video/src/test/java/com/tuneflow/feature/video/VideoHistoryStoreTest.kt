@@ -163,6 +163,40 @@ class VideoHistoryStoreTest {
         }
 
     @Test
+    fun failedWriteReconcilesAlreadyCommittedMappingViaLookup() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+                server.enqueue(MockResponse().setResponseCode(200).setBody(videoEnvelope("track-1", "aaaaaaaaaaa")))
+                val store = RemotePreferredVideoStore(server.url("/").toString())
+
+                val success = store.savePreferredVideo(preferredTrack("track-1"), candidate("aaaaaaaaaaa"))
+
+                assertTrue(success)
+                assertEquals(listOf("track-1"), store.history.value.map(VideoHistoryEntry::trackId))
+                assertEquals("PUT", server.takeRequest().method)
+                assertEquals("GET", server.takeRequest().method)
+            }
+        }
+
+    @Test
+    fun failedWriteDoesNotReconcileDifferentMapping() =
+        runTest {
+            MockWebServer().use { server ->
+                server.enqueue(MockResponse().setResponseCode(500).setBody("{}"))
+                server.enqueue(MockResponse().setResponseCode(200).setBody(videoEnvelope("track-1", "bbbbbbbbbbb")))
+                val store = RemotePreferredVideoStore(server.url("/").toString())
+
+                val success = store.savePreferredVideo(preferredTrack("track-1"), candidate("aaaaaaaaaaa"))
+
+                assertEquals(false, success)
+                assertTrue(store.history.value.isEmpty())
+                server.takeRequest()
+                server.takeRequest()
+            }
+        }
+
+    @Test
     fun lookupReturnsCachedHistoryEntryWithoutNetworkRequest() =
         runTest {
             MockWebServer().use { server ->

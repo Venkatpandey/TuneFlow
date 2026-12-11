@@ -121,7 +121,19 @@ class RemotePreferredVideoStore(
                 ?.put(json.encodeToString(payload).toRequestBody(JSON_MEDIA_TYPE))
                 ?.build()
                 ?: return false
-        return executeVideoWrite(request)
+        if (executeVideoWrite(request)) return true
+        return reconcileCommittedMapping(track, candidate.videoId)
+    }
+
+    private suspend fun reconcileCommittedMapping(
+        track: PreferredVideoTrack,
+        videoId: String,
+    ): Boolean {
+        val result = lookup(track)
+        val found = result as? PreferredVideoLookupResult.Found ?: return false
+        if (found.video.videoId != videoId) return false
+        _history.value = updatedRemoteHistory(_history.value, found.video)
+        return true
     }
 
     override suspend fun markPlayed(trackId: String): Boolean {

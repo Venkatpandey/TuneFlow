@@ -37,6 +37,64 @@ func TestPutReplacesMappingAndRefreshesBothTimestamps(t *testing.T) {
 	}
 }
 
+func TestPutReturnsCommittedMappingWithoutPostCommitRead(t *testing.T) {
+	store := openTestStore(t, filepath.Join(t.TempDir(), "videos.db"))
+	at := time.Date(2026, time.September, 21, 10, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return at }
+	input := videoInput("aaaaaaaaaaa")
+
+	video, err := store.Put(context.Background(), "track-1", input, nil)
+	if err != nil {
+		t.Fatalf("put mapping: %v", err)
+	}
+	want := model.PreferredVideo{
+		TrackID:          "track-1",
+		Provider:         input.Provider,
+		VideoID:          input.VideoID,
+		Title:            input.Title,
+		Publisher:        input.Publisher,
+		ThumbnailURL:     input.ThumbnailURL,
+		DurationMS:       input.DurationMS,
+		ViewCount:        input.ViewCount,
+		MappingUpdatedAt: at,
+		LastPlayedAt:     at,
+	}
+	if video != want {
+		t.Fatalf("put result = %+v, want %+v", video, want)
+	}
+
+	persisted, err := store.Get(context.Background(), "track-1")
+	if err != nil {
+		t.Fatalf("get persisted mapping: %v", err)
+	}
+	if persisted.VideoID != input.VideoID || persisted.TrackID != "track-1" {
+		t.Fatalf("unexpected persisted mapping: %+v", persisted)
+	}
+}
+
+func TestPutWithIdentityReturnsCommittedMappingWithoutPostCommitRead(t *testing.T) {
+	store := openTestStore(t, filepath.Join(t.TempDir(), "videos.db"))
+	at := time.Date(2026, time.September, 21, 10, 0, 0, 0, time.UTC)
+	store.now = func() time.Time { return at }
+	input := videoInput("aaaaaaaaaaa")
+
+	video, err := store.Put(
+		context.Background(),
+		"track-1",
+		input,
+		trackIdentity("Song", "Artist", 180_000),
+	)
+	if err != nil {
+		t.Fatalf("put identity mapping: %v", err)
+	}
+	if video.TrackID != "track-1" || video.VideoID != input.VideoID {
+		t.Fatalf("unexpected put result: %+v", video)
+	}
+	if !video.MappingUpdatedAt.Equal(at) || !video.LastPlayedAt.Equal(at) {
+		t.Fatalf("put timestamps = %+v, want %s", video, at)
+	}
+}
+
 func TestGetAndDeleteMissingReturnNotFound(t *testing.T) {
 	store := openTestStore(t, filepath.Join(t.TempDir(), "videos.db"))
 
