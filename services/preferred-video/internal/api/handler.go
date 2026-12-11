@@ -124,11 +124,28 @@ func (h *Handler) putPreferredVideo(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	started := time.Now()
 	video, err := h.store.Put(r.Context(), trackID, input, identity)
 	if err != nil {
-		h.internalError(w, "put preferred video", err)
+		cause := "store_error"
+		if r.Context().Err() != nil {
+			cause = "client_cancelled"
+		}
+		h.logger.Error(
+			"database operation failed",
+			"operation", "put preferred video",
+			"error", err,
+			"cause", cause,
+			"duration_ms", time.Since(started).Milliseconds(),
+		)
+		writeError(w, http.StatusInternalServerError, "internal_error", "request could not be completed")
 		return
 	}
+	h.logger.Info(
+		"preferred video put committed",
+		"track_id", trackID,
+		"duration_ms", time.Since(started).Milliseconds(),
+	)
 	writeVideo(w, http.StatusOK, video)
 }
 

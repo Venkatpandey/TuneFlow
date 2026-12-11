@@ -190,7 +190,8 @@ func (s *Store) Put(
 	input model.UpsertPreferredVideo,
 	identity *model.TrackIdentity,
 ) (model.PreferredVideo, error) {
-	now := s.now().UTC().Format(time.RFC3339Nano)
+	now := s.now().UTC()
+	nowText := now.Format(time.RFC3339Nano)
 	identityKey, hasIdentity := canonicalTrackIdentity(identity)
 	if !hasIdentity {
 		_, err := s.db.ExecContext(ctx, `
@@ -216,13 +217,13 @@ func (s *Store) Put(
 			input.ThumbnailURL,
 			input.DurationMS,
 			input.ViewCount,
-			now,
-			now,
+			nowText,
+			nowText,
 		)
 		if err != nil {
 			return model.PreferredVideo{}, fmt.Errorf("put preferred video: %w", err)
 		}
-		return s.Get(ctx, trackID)
+		return committedVideo(trackID, input, now), nil
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -244,7 +245,7 @@ func (s *Store) Put(
 		input.ThumbnailURL,
 		input.DurationMS,
 		input.ViewCount,
-		now,
+		nowText,
 		identityKey,
 		minimumDuration,
 		maximumDuration,
@@ -280,8 +281,8 @@ func (s *Store) Put(
 		input.ThumbnailURL,
 		input.DurationMS,
 		input.ViewCount,
-		now,
-		now,
+		nowText,
+		nowText,
 		identityKey,
 		identity.Title,
 		identity.Artist,
@@ -292,7 +293,22 @@ func (s *Store) Put(
 	if err := tx.Commit(); err != nil {
 		return model.PreferredVideo{}, fmt.Errorf("commit preferred video update: %w", err)
 	}
-	return s.Get(ctx, trackID)
+	return committedVideo(trackID, input, now), nil
+}
+
+func committedVideo(trackID string, input model.UpsertPreferredVideo, at time.Time) model.PreferredVideo {
+	return model.PreferredVideo{
+		TrackID:          trackID,
+		Provider:         input.Provider,
+		VideoID:          input.VideoID,
+		Title:            input.Title,
+		Publisher:        input.Publisher,
+		ThumbnailURL:     input.ThumbnailURL,
+		DurationMS:       input.DurationMS,
+		ViewCount:        input.ViewCount,
+		MappingUpdatedAt: at,
+		LastPlayedAt:     at,
+	}
 }
 
 func (s *Store) Delete(ctx context.Context, trackID string) error {
@@ -353,7 +369,9 @@ func (s *Store) MarkPlayed(ctx context.Context, trackID string) (model.Preferred
 	if affected == 0 {
 		return model.PreferredVideo{}, ErrNotFound
 	}
-	return s.Get(ctx, trackID)
+	readContext, cancelRead := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancelRead()
+	return s.Get(readContext, trackID)
 }
 
 func (s *Store) Recent(ctx context.Context, limit, offset int) ([]model.PreferredVideo, error) {
