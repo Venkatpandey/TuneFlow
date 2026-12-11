@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -136,7 +137,10 @@ internal fun CinematicPlaybackScreensaverOverlay(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
-                modifier = Modifier.weight(1f),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                 verticalArrangement = Arrangement.Center,
             ) {
                 TuneFlowArtwork(
@@ -150,29 +154,23 @@ internal fun CinematicPlaybackScreensaverOverlay(
                     fallbackPainterResId = R.drawable.ic_tuneflow_brand,
                 )
                 Spacer(modifier = Modifier.height(24.dp))
-                Text(
+                AmbientMetadataText(
                     text = currentItem.title,
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
+                AmbientMetadataText(
                     text = currentItem.artist,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 currentItem.album.takeIf(String::isNotBlank)?.let { album ->
-                    Text(
+                    AmbientMetadataText(
                         text = album,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
@@ -225,6 +223,23 @@ internal fun CinematicPlaybackScreensaverOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun AmbientMetadataText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    maxLines: Int = 1,
+) {
+    Text(
+        text = text,
+        modifier = Modifier.fillMaxWidth(),
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 internal data class AmbientBurnInOffset(
