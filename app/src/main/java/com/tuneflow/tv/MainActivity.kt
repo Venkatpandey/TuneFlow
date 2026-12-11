@@ -43,6 +43,9 @@ import com.tuneflow.core.design.TuneFlowThemes
 import com.tuneflow.core.network.AccessibilityPreferencesStore
 import com.tuneflow.core.network.AppUpdateRepositoryFactory
 import com.tuneflow.core.network.DataStoreSessionProvider
+import com.tuneflow.core.network.HomeLayoutPreferencesStore
+import com.tuneflow.core.network.HomeSectionId
+import com.tuneflow.core.network.HomeSectionOrder
 import com.tuneflow.core.network.MotionPreference
 import com.tuneflow.core.network.PlaybackPreferencesStore
 import com.tuneflow.core.network.PlaylistFavoriteStore
@@ -104,6 +107,7 @@ class MainActivity : ComponentActivity() {
         val playbackPreferencesStore = PlaybackPreferencesStore(applicationContext)
         val accessibilityPreferencesStore = AccessibilityPreferencesStore(applicationContext)
         val themePreferencesStore = ThemePreferencesStore(applicationContext, sessionStore)
+        val homeLayoutPreferencesStore = HomeLayoutPreferencesStore(applicationContext, sessionStore)
         val preferredVideoServiceConfigStore =
             PreferredVideoServiceConfigStore(applicationContext, BuildConfig.PREFERRED_VIDEO_SERVICE_URL)
         val preferredVideoStore = RemotePreferredVideoStore(preferredVideoServiceConfigStore.serviceUrl)
@@ -142,6 +146,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val currentThemeId by themePreferencesStore.currentThemeIdFlow.collectAsStateWithLifecycle(
                 initialValue = ThemePreferencesStore.DEFAULT_THEME_ID,
+            )
+            val homeSectionOrder by homeLayoutPreferencesStore.homeSectionOrderFlow.collectAsStateWithLifecycle(
+                initialValue = HomeSectionOrder.defaultOrder,
             )
             val motionPreference by accessibilityPreferencesStore.motionPreferenceFlow.collectAsStateWithLifecycle(
                 initialValue = AccessibilityPreferencesStore.DEFAULT_MOTION_PREFERENCE,
@@ -232,6 +239,7 @@ class MainActivity : ComponentActivity() {
                         onScreensaverActiveChanged = { screensaverActive = it },
                         onVideoMediaKeyHandlerChanged = { videoMediaKeyHandler = it },
                         appVersionName = BuildConfig.VERSION_NAME,
+                        homeSectionOrder = homeSectionOrder,
                         onOpenAbout = { showAboutDialog = true },
                         onExitApp = ::closeAppToSystem,
                     )
@@ -283,6 +291,12 @@ class MainActivity : ComponentActivity() {
                         onMotionPreferenceSelected = { preference ->
                             lifecycleScope.launch {
                                 accessibilityPreferencesStore.setMotionPreference(preference)
+                            }
+                        },
+                        currentHomeSectionOrder = homeSectionOrder,
+                        onSaveHomeSectionOrder = { order ->
+                            lifecycleScope.launch {
+                                homeLayoutPreferencesStore.setHomeSectionOrder(order)
                             }
                         },
                     )
@@ -748,6 +762,7 @@ private fun TuneFlowShell(
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onVideoMediaKeyHandlerChanged: (((Int) -> Boolean)?) -> Unit,
     appVersionName: String,
+    homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
     onOpenAbout: () -> Unit,
     onExitApp: () -> Unit,
 ) {
@@ -1039,6 +1054,7 @@ private fun TuneFlowShell(
         favoriteErrorMessage = favoriteError?.message,
         appVersionName = appVersionName,
         onOpenAbout = onOpenAbout,
+        homeSectionOrder = homeSectionOrder,
     )
 }
 
