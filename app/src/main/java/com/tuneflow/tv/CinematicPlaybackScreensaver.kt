@@ -91,7 +91,7 @@ internal fun CinematicPlaybackScreensaverOverlay(
             contentScale = ContentScale.Crop,
             alpha = 0.68f,
             placeholderText = currentItem.title,
-            fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
+            fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand_v2,
             requestSizePx = AMBIENT_BACKGROUND_REQUEST_PX,
         )
         Box(
@@ -151,7 +151,7 @@ internal fun CinematicPlaybackScreensaverOverlay(
                     modifier = Modifier.size(286.dp).clip(TuneFlowShapes.artwork),
                     contentScale = ContentScale.Crop,
                     placeholderText = currentItem.title,
-                    fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
+                    fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand_v2,
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 AmbientMetadataText(

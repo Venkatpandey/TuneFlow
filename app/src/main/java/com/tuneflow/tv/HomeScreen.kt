@@ -964,11 +964,11 @@ private fun HomeHero(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                         placeholderText = currentItem.title,
-                        fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
+                        fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand_v2,
                     )
                 } else {
                     ArtworkPlaceholder(
-                        fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
+                        fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand_v2,
                     )
                 }
             }

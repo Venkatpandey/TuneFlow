@@ -113,7 +113,7 @@ fun TuneFlowTrackArtwork(
             height = 48.dp,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop,
-            fallbackPainterResId = R.drawable.ic_tuneflow_brand,
+            fallbackPainterResId = R.drawable.ic_tuneflow_brand_v2,
             fallbackPadding = 6.dp,
             requestSizePx = 128,
         )
