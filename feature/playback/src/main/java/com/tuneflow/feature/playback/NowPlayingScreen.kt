@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -704,10 +706,19 @@ private fun QueueRow(
                 overlay =
                     if (isCurrent) {
                         {
-                            CurrentlyPlayingIndicator(
-                                isPlaying = isPlaying,
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp),
-                            )
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(4.dp)
+                                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                            ) {
+                                CurrentlyPlayingIndicator(
+                                    isPlaying = isPlaying,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
                         }
                     } else {
                         null
