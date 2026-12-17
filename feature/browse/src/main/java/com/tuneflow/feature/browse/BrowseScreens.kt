@@ -93,6 +93,7 @@ import com.tuneflow.core.design.TrackRowFocusTarget
 import com.tuneflow.core.design.TuneFlowActionSurface
 import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
+import com.tuneflow.core.design.TuneFlowTrackArtwork
 import com.tuneflow.core.design.TuneFlowTrackRow
 import com.tuneflow.core.design.animateTuneFlowFocusScale
 import com.tuneflow.core.design.shimmerEffect
@@ -778,11 +779,14 @@ fun PlaylistsScreen(
                             trailing = formatTrackDuration(track.durationSec),
                             favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
                             onToggleFavorite = { scope.launch { favoriteStore.toggle(track.id) } },
-                            leadingContent = {
+                            leadingContent =
                                 if (track.id == currentTrackId) {
-                                    CurrentlyPlayingIndicator(isPlaying = isPlaying)
-                                }
-                            },
+                                    {
+                                        CurrentlyPlayingIndicator(isPlaying = isPlaying)
+                                    }
+                                } else {
+                                    null
+                                },
                             onClick = {
                                 onPlayTracks(
                                     selected.id,
@@ -2154,16 +2158,7 @@ private fun PremiumListRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showArtwork) {
-                    TuneFlowArtwork(
-                        model = artworkUrl,
-                        contentDescription = null,
-                        width = 48.dp,
-                        height = 48.dp,
-                        modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
-                        contentScale = ContentScale.Crop,
-                        fallbackPainterResId = R.drawable.ic_tuneflow,
-                        requestSizePx = 128,
-                    )
+                    TuneFlowTrackArtwork(artworkUrl = artworkUrl)
                     Spacer(modifier = Modifier.width(10.dp))
                 }
                 if (leadingContent != null) {

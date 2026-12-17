@@ -51,7 +51,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -70,8 +69,8 @@ import com.tuneflow.core.design.LocalTuneFlowMotion
 import com.tuneflow.core.design.TrackFavoriteButton
 import com.tuneflow.core.design.TrackRowFocusTarget
 import com.tuneflow.core.design.TuneFlowActionSurface
-import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
+import com.tuneflow.core.design.TuneFlowTrackArtwork
 import com.tuneflow.core.design.TuneFlowTrackRow
 import com.tuneflow.core.design.trackRowFocusDestination
 import com.tuneflow.core.network.TrackFavoriteState
@@ -700,25 +699,20 @@ private fun QueueRow(
             onFocusedChange = { if (it) onFocused() },
             onClick = onClick,
         ) {
-            TuneFlowArtwork(
-                model = artworkUrl,
-                contentDescription = null,
-                width = 48.dp,
-                height = 48.dp,
-                modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
-                contentScale = ContentScale.Crop,
-                fallbackPainterResId = R.drawable.ic_tuneflow_brand,
-                requestSizePx = 128,
+            TuneFlowTrackArtwork(
+                artworkUrl = artworkUrl,
+                overlay =
+                    if (isCurrent) {
+                        {
+                            CurrentlyPlayingIndicator(
+                                isPlaying = isPlaying,
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
-            Spacer(modifier = Modifier.width(10.dp))
-            if (isCurrent) {
-                CurrentlyPlayingIndicator(
-                    isPlaying = isPlaying,
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                Spacer(modifier = Modifier.size(18.dp))
-            }
             Spacer(modifier = Modifier.width(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

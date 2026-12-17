@@ -806,7 +806,7 @@ private fun PlaybackScreensaverOverlay(
             contentScale = ContentScale.Crop,
             alpha = 0.42f,
             placeholderText = currentItem.title,
-            fallbackPainterResId = R.drawable.ic_tuneflow_brand,
+            fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
         )
         Box(
             modifier =
@@ -921,7 +921,7 @@ private fun RailArtworkViewport(
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 placeholderText = currentItem?.title ?: "Nothing playing",
-                fallbackPainterResId = R.drawable.ic_tuneflow_brand,
+                fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
             )
         }
     }

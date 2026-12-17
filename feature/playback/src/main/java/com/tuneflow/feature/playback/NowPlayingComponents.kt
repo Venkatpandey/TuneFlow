@@ -285,7 +285,7 @@ internal fun ArtworkCard(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                     placeholderText = targetItem?.title,
-                    fallbackPainterResId = R.drawable.ic_tuneflow_brand,
+                    fallbackPainterResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand,
                 )
             }
         }
