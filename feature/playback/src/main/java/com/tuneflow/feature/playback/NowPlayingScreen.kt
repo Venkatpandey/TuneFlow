@@ -700,18 +700,17 @@ private fun QueueRow(
             onFocusedChange = { if (it) onFocused() },
             onClick = onClick,
         ) {
-            if (artworkUrl != null) {
-                TuneFlowArtwork(
-                    model = artworkUrl,
-                    contentDescription = null,
-                    width = 48.dp,
-                    height = 48.dp,
-                    modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
-                    contentScale = ContentScale.Crop,
-                    requestSizePx = 128,
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-            }
+            TuneFlowArtwork(
+                model = artworkUrl,
+                contentDescription = null,
+                width = 48.dp,
+                height = 48.dp,
+                modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
+                contentScale = ContentScale.Crop,
+                fallbackPainterResId = R.drawable.ic_tuneflow_brand,
+                requestSizePx = 128,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
             if (isCurrent) {
                 CurrentlyPlayingIndicator(
                     isPlaying = isPlaying,

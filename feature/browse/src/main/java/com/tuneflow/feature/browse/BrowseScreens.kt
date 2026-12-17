@@ -773,6 +773,7 @@ fun PlaylistsScreen(
                             trackId = track.id,
                             title = track.title,
                             subtitle = track.artist,
+                            showArtwork = true,
                             artworkUrl = track.artUrl,
                             trailing = formatTrackDuration(track.durationSec),
                             favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
@@ -1011,6 +1012,7 @@ fun SearchScreen(
                         trackId = track.id,
                         title = track.title,
                         subtitle = "${track.artist} • ${track.album}",
+                        showArtwork = true,
                         artworkUrl = track.artUrl,
                         trailing = formatTrackDuration(track.durationSec),
                         favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
@@ -1279,6 +1281,7 @@ private fun FavoritesCategoryResults(
                     trackId = track.id,
                     title = track.title,
                     subtitle = "${track.artist} • ${track.album}",
+                    showArtwork = true,
                     artworkUrl = track.artUrl,
                     trailing = formatTrackDuration(track.durationSec),
                     favoriteState = favoriteState,
@@ -2098,6 +2101,7 @@ private fun PremiumListRow(
     trackId: String,
     title: String,
     subtitle: String,
+    showArtwork: Boolean = false,
     artworkUrl: String? = null,
     trailing: String? = null,
     leadingContent: (@Composable () -> Unit)? = null,
@@ -2149,7 +2153,7 @@ private fun PremiumListRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (artworkUrl != null) {
+                if (showArtwork) {
                     TuneFlowArtwork(
                         model = artworkUrl,
                         contentDescription = null,
@@ -2157,6 +2161,7 @@ private fun PremiumListRow(
                         height = 48.dp,
                         modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
                         contentScale = ContentScale.Crop,
+                        fallbackPainterResId = R.drawable.ic_tuneflow,
                         requestSizePx = 128,
                     )
                     Spacer(modifier = Modifier.width(10.dp))
