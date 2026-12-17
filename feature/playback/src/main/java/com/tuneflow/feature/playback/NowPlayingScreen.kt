@@ -51,6 +51,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -69,6 +70,7 @@ import com.tuneflow.core.design.LocalTuneFlowMotion
 import com.tuneflow.core.design.TrackFavoriteButton
 import com.tuneflow.core.design.TrackRowFocusTarget
 import com.tuneflow.core.design.TuneFlowActionSurface
+import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
 import com.tuneflow.core.design.TuneFlowTrackRow
 import com.tuneflow.core.design.trackRowFocusDestination
@@ -609,6 +611,7 @@ private fun QueuePanel(
                     trackId = track.id,
                     title = track.title,
                     subtitle = track.artist,
+                    artworkUrl = track.artUrl,
                     isCurrent = index == currentIndex,
                     isPlaying = state.isPlaying,
                     showDivider = index != state.queue.items.lastIndex,
@@ -639,6 +642,7 @@ private fun QueueRow(
     trackId: String,
     title: String,
     subtitle: String,
+    artworkUrl: String? = null,
     isCurrent: Boolean,
     isPlaying: Boolean,
     showDivider: Boolean,
@@ -696,6 +700,18 @@ private fun QueueRow(
             onFocusedChange = { if (it) onFocused() },
             onClick = onClick,
         ) {
+            if (artworkUrl != null) {
+                TuneFlowArtwork(
+                    model = artworkUrl,
+                    contentDescription = null,
+                    width = 48.dp,
+                    height = 48.dp,
+                    modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
+                    contentScale = ContentScale.Crop,
+                    requestSizePx = 128,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+            }
             if (isCurrent) {
                 CurrentlyPlayingIndicator(
                     isPlaying = isPlaying,

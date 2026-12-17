@@ -773,6 +773,7 @@ fun PlaylistsScreen(
                             trackId = track.id,
                             title = track.title,
                             subtitle = track.artist,
+                            artworkUrl = track.artUrl,
                             trailing = formatTrackDuration(track.durationSec),
                             favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
                             onToggleFavorite = { scope.launch { favoriteStore.toggle(track.id) } },
@@ -1010,6 +1011,7 @@ fun SearchScreen(
                         trackId = track.id,
                         title = track.title,
                         subtitle = "${track.artist} • ${track.album}",
+                        artworkUrl = track.artUrl,
                         trailing = formatTrackDuration(track.durationSec),
                         favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
                         onToggleFavorite = { scope.launch { favoriteStore.toggle(track.id) } },
@@ -1277,6 +1279,7 @@ private fun FavoritesCategoryResults(
                     trackId = track.id,
                     title = track.title,
                     subtitle = "${track.artist} • ${track.album}",
+                    artworkUrl = track.artUrl,
                     trailing = formatTrackDuration(track.durationSec),
                     favoriteState = favoriteState,
                     onToggleFavorite = {
@@ -2095,6 +2098,7 @@ private fun PremiumListRow(
     trackId: String,
     title: String,
     subtitle: String,
+    artworkUrl: String? = null,
     trailing: String? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     favoriteState: TrackFavoriteState,
@@ -2145,6 +2149,18 @@ private fun PremiumListRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (artworkUrl != null) {
+                    TuneFlowArtwork(
+                        model = artworkUrl,
+                        contentDescription = null,
+                        width = 48.dp,
+                        height = 48.dp,
+                        modifier = Modifier.size(48.dp).clip(TuneFlowShapes.artwork),
+                        contentScale = ContentScale.Crop,
+                        requestSizePx = 128,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
                 if (leadingContent != null) {
                     leadingContent()
                     Spacer(modifier = Modifier.width(10.dp))
