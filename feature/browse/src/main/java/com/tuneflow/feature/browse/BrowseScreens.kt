@@ -2413,12 +2413,11 @@ private fun BrowseActionButton(
                     this.contentDescription = contentDescription
                 }
             },
-        accent = true,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
         onClick = onClick,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onPrimary,
+            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
         ) {
             content()
         }

@@ -70,7 +70,6 @@ fun TuneFlowActionSurface(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    accent: Boolean = false,
     enabled: Boolean = true,
     shape: Shape = TuneFlowShapes.button,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
@@ -86,18 +85,8 @@ fun TuneFlowActionSurface(
         enabled = enabled,
         shape = shape,
         focusedScale = LocalTuneFlowMotion.current.buttonFocusScale,
-        restingColor =
-            if (accent) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.54f)
-            },
-        focusedColor =
-            if (accent) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
+        restingColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.54f),
+        focusedColor = MaterialTheme.colorScheme.surfaceVariant,
         contentPadding = contentPadding,
         contentAlignment = contentAlignment,
         focusBorderWidth = focusBorderWidth,
@@ -130,7 +119,6 @@ private fun TuneFlowFocusableSurface(
             targetValue =
                 when {
                     focused -> focusedColor
-                    selected -> MaterialTheme.colorScheme.primaryContainer
                     else -> restingColor
                 },
             animationSpec =
@@ -146,7 +134,7 @@ private fun TuneFlowFocusableSurface(
             targetValue =
                 when {
                     focused -> MaterialTheme.colorScheme.onSurface
-                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    selected -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
                 },
             animationSpec =

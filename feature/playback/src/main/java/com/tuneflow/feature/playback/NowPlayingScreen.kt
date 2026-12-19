@@ -817,7 +817,6 @@ internal fun PlaybackTextButton(
 
     TuneFlowActionSurface(
         onClick = onClick,
-        accent = accent,
         contentPadding =
             androidx.compose.foundation.layout.PaddingValues(
                 horizontal = if (compact) 10.dp else 18.dp,
@@ -827,7 +826,7 @@ internal fun PlaybackTextButton(
             modifier
                 .focusRequester(focusRequester),
     ) {
-        val contentColor = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+        val contentColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,

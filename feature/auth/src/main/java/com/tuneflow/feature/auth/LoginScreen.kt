@@ -455,14 +455,13 @@ private fun LoginActionButton(
     TuneFlowActionSurface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        accent = true,
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides
-                if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 androidx.compose.material3.ProvideTextStyle(
