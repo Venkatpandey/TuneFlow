@@ -74,6 +74,7 @@ fun TuneFlowActionSurface(
     enabled: Boolean = true,
     shape: Shape = TuneFlowShapes.button,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+    focusBorderWidth: Dp = 4.dp,
     contentAlignment: Alignment = Alignment.Center,
     onFocusedChange: (Boolean) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
@@ -99,6 +100,7 @@ fun TuneFlowActionSurface(
             },
         contentPadding = contentPadding,
         contentAlignment = contentAlignment,
+        focusBorderWidth = focusBorderWidth,
         onFocusedChange = onFocusedChange,
         content = content,
     )
@@ -116,6 +118,7 @@ private fun TuneFlowFocusableSurface(
     focusedColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentPadding: PaddingValues,
     contentAlignment: Alignment = Alignment.TopStart,
+    focusBorderWidth: Dp = 2.dp,
     onFocusedChange: (Boolean) -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -156,7 +159,7 @@ private fun TuneFlowFocusableSurface(
         )
     val borderWidth by
         animateDpAsState(
-            targetValue = if (focused) 2.dp else 1.dp,
+            targetValue = if (focused) focusBorderWidth else 1.dp,
             animationSpec =
                 if (motion.enabled) {
                     tween(durationMillis = motion.focusGainDurationMs, easing = FastOutSlowInEasing)
