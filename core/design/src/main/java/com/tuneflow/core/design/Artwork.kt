@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
@@ -63,6 +65,7 @@ fun TuneFlowArtwork(
     alpha: Float = 1f,
     placeholderText: String? = null,
     fallbackPainterResId: Int? = null,
+    fallbackPadding: Dp = 18.dp,
     requestSizePx: Int? = null,
 ) {
     val request =
@@ -83,21 +86,46 @@ fun TuneFlowArtwork(
             ArtworkPlaceholder(
                 placeholderText = placeholderText,
                 fallbackPainterResId = fallbackPainterResId,
+                fallbackPadding = fallbackPadding,
             )
         },
         error = {
             ArtworkPlaceholder(
                 placeholderText = placeholderText,
                 fallbackPainterResId = fallbackPainterResId,
+                fallbackPadding = fallbackPadding,
             )
         },
     )
 }
 
 @Composable
+fun TuneFlowTrackArtwork(
+    artworkUrl: String?,
+    modifier: Modifier = Modifier,
+    overlay: (@Composable BoxScope.() -> Unit)? = null,
+) {
+    Box(modifier = modifier.size(48.dp).clip(TuneFlowShapes.artwork)) {
+        TuneFlowArtwork(
+            model = artworkUrl,
+            contentDescription = null,
+            width = 48.dp,
+            height = 48.dp,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+            fallbackPainterResId = R.drawable.ic_tuneflow_brand_v2,
+            fallbackPadding = 6.dp,
+            requestSizePx = 128,
+        )
+        overlay?.invoke(this)
+    }
+}
+
+@Composable
 fun BoxScope.ArtworkPlaceholder(
     placeholderText: String? = null,
     fallbackPainterResId: Int? = null,
+    fallbackPadding: Dp = 18.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -114,7 +142,7 @@ fun BoxScope.ArtworkPlaceholder(
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
-                    modifier = Modifier.fillMaxSize().padding(18.dp),
+                    modifier = Modifier.fillMaxSize().padding(fallbackPadding),
                 )
             }
 

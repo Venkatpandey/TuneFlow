@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
                 if (!authState.isLoggedIn) {
                     LoginScreen(
                         viewModel = authViewModel,
-                        logoResId = R.drawable.ic_tuneflow_brand,
+                        logoResId = com.tuneflow.core.design.R.drawable.ic_tuneflow_brand_v2,
                         backgroundResId = R.drawable.login_background,
                         screenScaleFactor = screenScaleOption.factor,
                     )

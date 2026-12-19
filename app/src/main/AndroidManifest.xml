@@ -14,8 +14,8 @@
     <application
         android:allowBackup="true"
         android:banner="@drawable/tv_banner_brand"
-        android:icon="@drawable/ic_tuneflow_brand"
-        android:roundIcon="@drawable/ic_tuneflow_brand"
+        android:icon="@drawable/ic_tuneflow_brand_tv"
+        android:roundIcon="@drawable/ic_tuneflow_brand_tv"
         android:label="@string/app_name"
         android:supportsRtl="false"
         android:theme="@style/Theme.TuneFlow"

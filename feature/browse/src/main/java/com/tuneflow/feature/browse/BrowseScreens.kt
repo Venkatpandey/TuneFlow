@@ -93,6 +93,7 @@ import com.tuneflow.core.design.TrackRowFocusTarget
 import com.tuneflow.core.design.TuneFlowActionSurface
 import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
+import com.tuneflow.core.design.TuneFlowTrackArtwork
 import com.tuneflow.core.design.TuneFlowTrackRow
 import com.tuneflow.core.design.animateTuneFlowFocusScale
 import com.tuneflow.core.design.shimmerEffect
@@ -773,14 +774,19 @@ fun PlaylistsScreen(
                             trackId = track.id,
                             title = track.title,
                             subtitle = track.artist,
+                            showArtwork = true,
+                            artworkUrl = track.artUrl,
                             trailing = formatTrackDuration(track.durationSec),
                             favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
                             onToggleFavorite = { scope.launch { favoriteStore.toggle(track.id) } },
-                            leadingContent = {
+                            leadingContent =
                                 if (track.id == currentTrackId) {
-                                    CurrentlyPlayingIndicator(isPlaying = isPlaying)
-                                }
-                            },
+                                    {
+                                        CurrentlyPlayingIndicator(isPlaying = isPlaying)
+                                    }
+                                } else {
+                                    null
+                                },
                             onClick = {
                                 onPlayTracks(
                                     selected.id,
@@ -1010,6 +1016,8 @@ fun SearchScreen(
                         trackId = track.id,
                         title = track.title,
                         subtitle = "${track.artist} • ${track.album}",
+                        showArtwork = true,
+                        artworkUrl = track.artUrl,
                         trailing = formatTrackDuration(track.durationSec),
                         favoriteState = favoriteStates[track.id] ?: TrackFavoriteState(isFavorite = false),
                         onToggleFavorite = { scope.launch { favoriteStore.toggle(track.id) } },
@@ -1277,6 +1285,8 @@ private fun FavoritesCategoryResults(
                     trackId = track.id,
                     title = track.title,
                     subtitle = "${track.artist} • ${track.album}",
+                    showArtwork = true,
+                    artworkUrl = track.artUrl,
                     trailing = formatTrackDuration(track.durationSec),
                     favoriteState = favoriteState,
                     onToggleFavorite = {
@@ -2095,6 +2105,8 @@ private fun PremiumListRow(
     trackId: String,
     title: String,
     subtitle: String,
+    showArtwork: Boolean = false,
+    artworkUrl: String? = null,
     trailing: String? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     favoriteState: TrackFavoriteState,
@@ -2145,6 +2157,10 @@ private fun PremiumListRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (showArtwork) {
+                    TuneFlowTrackArtwork(artworkUrl = artworkUrl)
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
                 if (leadingContent != null) {
                     leadingContent()
                     Spacer(modifier = Modifier.width(10.dp))
