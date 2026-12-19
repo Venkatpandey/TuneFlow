@@ -916,7 +916,6 @@ private fun VideoTextButton(
     }
     TuneFlowActionSurface(
         onClick = onClick,
-        accent = accent,
         enabled = enabled,
         modifier =
             modifier
@@ -925,7 +924,7 @@ private fun VideoTextButton(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -955,7 +954,6 @@ fun VideoControlIconButton(
     }
     TuneFlowActionSurface(
         onClick = onClick,
-        accent = accent,
         enabled = enabled,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         modifier =
@@ -974,7 +972,7 @@ fun VideoControlIconButton(
             painter = painterResource(iconResId),
             contentDescription = null,
             modifier = Modifier.size(30.dp),
-            tint = if (accent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            tint = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
     }
 }

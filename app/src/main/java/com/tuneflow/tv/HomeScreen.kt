@@ -994,7 +994,6 @@ private fun HeroActionButton(
                         stateDescription = "Disabled"
                     }
                 },
-        accent = accent,
         enabled = enabled,
         onClick = onClick,
     ) {
@@ -1002,7 +1001,7 @@ private fun HeroActionButton(
             text = label,
             color =
                 if (accent) {
-                    MaterialTheme.colorScheme.onPrimary
+                    MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 },

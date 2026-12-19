@@ -127,7 +127,7 @@ private fun LyricLineRow(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         style =
             if (active || focused) {
-                MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             } else {
                 MaterialTheme.typography.titleMedium
             },

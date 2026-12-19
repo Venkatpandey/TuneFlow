@@ -262,7 +262,6 @@ internal fun AppSettingsDialog(
 
                         TuneFlowActionSurface(
                             onClick = { onSaveTheme(selectedThemeId) },
-                            accent = true,
                             shape = TuneFlowShapes.button,
                             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
                             modifier =
@@ -277,7 +276,7 @@ internal fun AppSettingsDialog(
                                 text = "Save",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
@@ -851,7 +850,6 @@ private fun HomeSectionOrderDialog(
 
                             TuneFlowActionSurface(
                                 onClick = { onSave(draftOrder) },
-                                accent = true,
                                 shape = TuneFlowShapes.button,
                                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 12.dp),
                                 modifier =
@@ -864,7 +862,7 @@ private fun HomeSectionOrderDialog(
                                     text = "Save",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = MaterialTheme.colorScheme.primary,
                                 )
                             }
                         }
