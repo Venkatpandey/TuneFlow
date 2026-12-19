@@ -11,8 +11,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,7 +82,6 @@ import com.tuneflow.feature.video.VideoUiState
 import com.tuneflow.feature.video.VideoViewModel
 import com.tuneflow.feature.video.hasVisiblePlayer
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import android.view.KeyEvent as AndroidKeyEvent
 
 @Composable
@@ -512,8 +509,6 @@ private fun QueuePanel(
     val queueListState = rememberLazyListState()
     val currentIndex = state.queue.currentIndex
     val initialItemIndex = resolveQueuePanelFocusIndex(itemCount = state.queue.items.size)
-    var currentFocusedIndex by remember { mutableIntStateOf(initialItemIndex) }
-    val motion = LocalTuneFlowMotion.current
 
     LaunchedEffect(Unit) {
         if (initialItemIndex >= 0) {
@@ -521,54 +516,6 @@ private fun QueuePanel(
             withFrameNanos { }
             runCatching { initialItemFocusRequester.requestFocus() }
             onFocusedIndexChanged(initialItemIndex)
-        }
-    }
-
-    LaunchedEffect(currentFocusedIndex) {
-        if (currentFocusedIndex !in 0 until state.queue.items.size) return@LaunchedEffect
-
-        if (currentFocusedIndex == 0 &&
-            queueListState.firstVisibleItemIndex == 0 &&
-            queueListState.firstVisibleItemScrollOffset == 0
-        ) {
-            return@LaunchedEffect
-        }
-
-        var itemInfo = queueListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentFocusedIndex }
-        if (itemInfo == null) {
-            if (motion.enabled) {
-                queueListState.animateScrollToItem(currentFocusedIndex)
-            } else {
-                queueListState.scrollToItem(currentFocusedIndex)
-            }
-            withFrameNanos { }
-            itemInfo = queueListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == currentFocusedIndex }
-        }
-
-        if (itemInfo != null) {
-            val viewportHeight = queueListState.layoutInfo.viewportSize.height
-            if (viewportHeight > 0) {
-                val scrollDelta =
-                    calculateCenterScrollDelta(
-                        itemOffset = itemInfo.offset,
-                        itemSize = itemInfo.size,
-                        viewportHeight = viewportHeight,
-                    )
-                if (abs(scrollDelta) > 2) {
-                    if (motion.enabled) {
-                        queueListState.animateScrollBy(
-                            value = scrollDelta.toFloat(),
-                            animationSpec =
-                                tween(
-                                    durationMillis = motion.screenBackDurationMs,
-                                    easing = FastOutSlowInEasing,
-                                ),
-                        )
-                    } else {
-                        queueListState.scrollBy(scrollDelta.toFloat())
-                    }
-                }
-            }
         }
     }
 
@@ -621,7 +568,6 @@ private fun QueuePanel(
                     onToggleFavorite = { onToggleFavorite(track.id) },
                     onExitLeft = { onQueueExit(preferredExitTarget) },
                     onFocused = {
-                        currentFocusedIndex = index
                         onFocusedIndexChanged(index)
                     },
                     externalRowFocusRequester = initialItemFocusRequester.takeIf { index == initialItemIndex },

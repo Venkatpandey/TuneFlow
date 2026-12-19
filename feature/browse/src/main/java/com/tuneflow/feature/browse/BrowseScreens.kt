@@ -232,14 +232,14 @@ fun AlbumDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val favoriteStates by favoriteStore.states.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val playAlbumFocusRequester = remember { FocusRequester() }
+    val shuffleAlbumFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(albumId) {
         viewModel.load(albumId)
     }
 
     InitialFocusEffect(
-        focusRequester = playAlbumFocusRequester,
+        focusRequester = shuffleAlbumFocusRequester,
         targetAvailable = !state.isLoading && state.album != null,
         resetKey = albumId,
     )
@@ -297,17 +297,17 @@ fun AlbumDetailScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         BrowseActionButton(
-                            onClick = { onPlayAlbum(album.tracks, 0) },
-                            contentDescription = "Play album",
-                            modifier = Modifier.focusRequester(playAlbumFocusRequester),
-                        ) {
-                            BrowsePlayIcon()
-                        }
-                        BrowseActionButton(
                             onClick = { onShuffleAlbum(album.tracks) },
                             contentDescription = "Shuffle album",
+                            modifier = Modifier.focusRequester(shuffleAlbumFocusRequester),
                         ) {
                             BrowseShuffleIcon()
+                        }
+                        BrowseActionButton(
+                            onClick = { onPlayAlbum(album.tracks, 0) },
+                            contentDescription = "Play album",
+                        ) {
+                            BrowsePlayIcon()
                         }
                     }
                     LazyColumn(
@@ -329,6 +329,7 @@ fun AlbumDetailScreen(
                                     Modifier.boundaryLockedVerticalItem(
                                         index = index,
                                         lastIndex = album.tracks.lastIndex,
+                                        lockTop = false,
                                     ),
                             )
                         }
@@ -500,8 +501,9 @@ fun PlaylistsScreen(
     val favoritePlaylistIds by
         playlistFavoriteStore.favoritePlaylistIds.collectAsStateWithLifecycle(initialValue = emptySet())
     val scope = rememberCoroutineScope()
+    val motion = LocalTuneFlowMotion.current
     val playlistSearchFocusRequester = remember { FocusRequester() }
-    val playPlaylistFocusRequester = remember { FocusRequester() }
+    val shufflePlaylistFocusRequester = remember { FocusRequester() }
     val playlistReturnFocusRequester = remember { FocusRequester() }
     val playlistListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     var query by rememberSaveable { mutableStateOf("") }
@@ -545,7 +547,11 @@ fun PlaylistsScreen(
         val targetPlaylistId = state.selected?.id ?: preselectedPlaylistId ?: return@LaunchedEffect
         val targetIndex = displayedPlaylists.indexOfFirst { it.id == targetPlaylistId }
         if (targetIndex >= 0) {
-            playlistListState.scrollToItem(targetIndex)
+            if (motion.enabled) {
+                playlistListState.animateScrollToItem(targetIndex)
+            } else {
+                playlistListState.scrollToItem(targetIndex)
+            }
         }
     }
 
@@ -554,7 +560,11 @@ fun PlaylistsScreen(
 
     LaunchedEffect(resolvedCurrentPlaylistId) {
         if (resolvedCurrentPlaylistId != null && !hasPlaylistDetailLayer && displayedPlaylists.isNotEmpty()) {
-            playlistListState.scrollToItem(0)
+            if (motion.enabled) {
+                playlistListState.animateScrollToItem(0)
+            } else {
+                playlistListState.scrollToItem(0)
+            }
         }
     }
 
@@ -569,7 +579,12 @@ fun PlaylistsScreen(
         if (!hasPlaylistDetailLayer && restorePlaylistFocus) {
             val targetIndex = displayedPlaylists.indexOfFirst { it.id == returnFocusPlaylistId }
             if (targetIndex >= 0) {
-                playlistListState.scrollToItem(targetIndex)
+                if (motion.enabled) {
+                    playlistListState.animateScrollToItem(targetIndex)
+                } else {
+                    playlistListState.scrollToItem(targetIndex)
+                }
+                withFrameNanos { }
                 runCatching { playlistReturnFocusRequester.requestFocus() }
             } else {
                 requestSearchFocus = true
@@ -586,12 +601,11 @@ fun PlaylistsScreen(
 
     LaunchedEffect(showDetail, state.selected?.tracks?.size) {
         if (showDetail && state.selected?.tracks?.isNotEmpty() == true && !detailActionFocusRequested) {
-            playPlaylistFocusRequester.requestFocus()
+            shufflePlaylistFocusRequester.requestFocus()
             detailActionFocusRequested = true
         }
     }
 
-    val motion = LocalTuneFlowMotion.current
     val listWidth by animateDpAsState(
         targetValue = if (showDetail) 272.dp else 312.dp,
         animationSpec = if (motion.enabled) tween(250) else snap(),
@@ -751,17 +765,17 @@ fun PlaylistsScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BrowseActionButton(
-                        onClick = { onPlayTracks(selected.id, selected.name, selected.tracks, 0) },
-                        contentDescription = "Play playlist",
-                        modifier = Modifier.focusRequester(playPlaylistFocusRequester),
-                    ) {
-                        BrowsePlayIcon()
-                    }
-                    BrowseActionButton(
                         onClick = { onShuffleTracks(selected.id, selected.name, selected.tracks) },
                         contentDescription = "Shuffle playlist",
+                        modifier = Modifier.focusRequester(shufflePlaylistFocusRequester),
                     ) {
                         BrowseShuffleIcon()
+                    }
+                    BrowseActionButton(
+                        onClick = { onPlayTracks(selected.id, selected.name, selected.tracks, 0) },
+                        contentDescription = "Play playlist",
+                    ) {
+                        BrowsePlayIcon()
                     }
                 }
                 LazyColumn(
@@ -800,6 +814,7 @@ fun PlaylistsScreen(
                                 Modifier.boundaryLockedVerticalItem(
                                     index = index,
                                     lastIndex = selected.tracks.lastIndex,
+                                    lockTop = false,
                                 ),
                         )
                     }
@@ -1027,6 +1042,7 @@ fun SearchScreen(
                             Modifier.boundaryLockedVerticalItem(
                                 index = index,
                                 lastIndex = state.result.tracks.lastIndex,
+                                lockTop = false,
                             ),
                     )
                 }
@@ -1964,12 +1980,13 @@ private fun SearchDisplayField(
 private fun Modifier.boundaryLockedVerticalItem(
     index: Int,
     lastIndex: Int,
+    lockTop: Boolean = true,
 ): Modifier =
     onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
         when {
-            event.key == Key.DirectionUp && index == 0 -> true
+            lockTop && event.key == Key.DirectionUp && index == 0 -> true
             event.key == Key.DirectionDown && index == lastIndex -> true
             else -> false
         }
