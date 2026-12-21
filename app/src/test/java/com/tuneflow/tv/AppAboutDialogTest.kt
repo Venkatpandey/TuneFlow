@@ -26,7 +26,6 @@ class AppAboutDialogTest {
             ),
         )
     }
-
 }
 
 private val RELEASE =
