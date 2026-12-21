@@ -63,7 +63,7 @@ dependencies {
     implementation("dnsjava:dnsjava:3.7.1")
     implementation("com.github.florianingerl.util:regex:1.1.11")
     implementation("com.grack:nanojson:1.10")
-    implementation("com.google.protobuf:protobuf-javalite:4.36.2")
+    implementation("com.google.protobuf:protobuf-javalite:4.37.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
