@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -27,8 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,15 +87,16 @@ internal fun SettingsScreen(
     var restoreAboutFocus by remember { mutableStateOf(false) }
     var restoreSignOutFocus by remember { mutableStateOf(false) }
 
-    InitialFocusEffect(focusRequester = signOutFocusRequester, targetAvailable = true)
+    InitialFocusEffect(focusRequester = appearanceFocusRequester, targetAvailable = true)
 
-    restoreFocusAfterClose(restoreAppearanceFocus, appearanceFocusRequester) { restoreAppearanceFocus = false }
-    restoreFocusAfterClose(restoreVideoServiceFocus, videoServiceFocusRequester) { restoreVideoServiceFocus = false }
-    restoreFocusAfterClose(restoreAboutFocus, aboutFocusRequester) { restoreAboutFocus = false }
-    restoreFocusAfterClose(restoreSignOutFocus, signOutFocusRequester) { restoreSignOutFocus = false }
+    RestoreFocusAfterClose(restoreAppearanceFocus, appearanceFocusRequester) { restoreAppearanceFocus = false }
+    RestoreFocusAfterClose(restoreVideoServiceFocus, videoServiceFocusRequester) { restoreVideoServiceFocus = false }
+    RestoreFocusAfterClose(restoreAboutFocus, aboutFocusRequester) { restoreAboutFocus = false }
+    RestoreFocusAfterClose(restoreSignOutFocus, signOutFocusRequester) { restoreSignOutFocus = false }
 
     LaunchedEffect(appUpdateState) {
         if (appUpdateState is AppUpdateUiState.Available) {
+            if (showAppearanceDialog) onCancelThemePreview()
             showAppearanceDialog = false
             showVideoServiceDialog = false
             showAboutDialog = false
@@ -169,8 +174,12 @@ internal fun SettingsScreen(
             SettingsActionRow(
                 title = "Check for updates",
                 summary = aboutUpdateStatus(updateCheckState, updatesEnabled),
-                onClick = onCheckForUpdates,
-                enabled = updateCheckState != AppUpdateCheckUiState.Checking,
+                onClick = {
+                    if (updateCheckState != AppUpdateCheckUiState.Checking) {
+                        onCheckForUpdates()
+                    }
+                },
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
 
@@ -243,7 +252,7 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun restoreFocusAfterClose(
+private fun RestoreFocusAfterClose(
     restore: Boolean,
     focusRequester: FocusRequester,
     onConsumed: () -> Unit,
@@ -369,9 +378,9 @@ private fun LogoutConfirmationDialog(
                 Text(
                     text =
                         if (username.isBlank()) {
-                            "Playback will stop and you will return to the sign-in screen."
+                            "Are you sure you want to log out? Playback will stop and you will return to the sign-in screen."
                         } else {
-                            "Playback will stop and $username will return to the sign-in screen."
+                            "Are you sure you want to log out of $username? Playback will stop and you will return to the sign-in screen."
                         },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -387,9 +396,14 @@ private fun LogoutConfirmationDialog(
                     ) {
                         Text("Cancel")
                     }
-                    OutlinedButton(
+                    Button(
                         onClick = onConfirm,
                         shape = TuneFlowShapes.row,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
                     ) {
                         Text("Log Out")
                     }
@@ -404,11 +418,9 @@ private fun LogoutConfirmationDialog(
 }
 
 internal fun safeServerHost(serverUrl: String?): String {
-    if (serverUrl.isNullOrBlank()) return ""
-    return runCatching {
-        val uri = java.net.URI(serverUrl)
-        val host = uri.host?.takeIf(String::isNotBlank) ?: return@runCatching ""
-        val port = uri.port
-        if (port > 0) "$host:$port" else host
-    }.getOrDefault("")
+    val trimmed = serverUrl?.trim()?.takeIf(String::isNotEmpty) ?: return ""
+    val withScheme = if ("://" in trimmed) trimmed else "http://$trimmed"
+    val afterScheme = withScheme.substringAfter("://", withScheme)
+    val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+    return authority.substringAfterLast('@').trim().takeIf(String::isNotBlank).orEmpty()
 }

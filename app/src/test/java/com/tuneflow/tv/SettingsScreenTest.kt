@@ -19,4 +19,14 @@ class SettingsScreenTest {
         assertEquals("", safeServerHost(null))
         assertEquals("", safeServerHost("   "))
     }
+
+    @Test
+    fun serverHostAcceptsUnderscores() {
+        assertEquals("my_navidrome:4533", safeServerHost("http://my_navidrome:4533/rest"))
+    }
+
+    @Test
+    fun serverHostAcceptsSchemeLessValues() {
+        assertEquals("music.example.com:4533", safeServerHost("music.example.com:4533"))
+    }
 }

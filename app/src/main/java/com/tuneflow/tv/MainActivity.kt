@@ -194,7 +194,6 @@ class MainActivity : ComponentActivity() {
                         factory = authViewModelFactory(authRepository, sessionStore),
                     )
                 val authState by authViewModel.uiState.collectAsStateWithLifecycle()
-                val currentSession by sessionStore.sessionFlow.collectAsStateWithLifecycle(initialValue = null)
                 LaunchedEffect(Unit) {
                     sessionStore.sessionFlow.collect { session ->
                         browseRepository.synchronizeSession(session)
@@ -237,7 +236,6 @@ class MainActivity : ComponentActivity() {
                         onScreensaverActiveChanged = { screensaverActive = it },
                         onVideoMediaKeyHandlerChanged = { videoMediaKeyHandler = it },
                         appVersionName = BuildConfig.VERSION_NAME,
-                        serverUrl = currentSession?.serverUrl.orEmpty(),
                         buildInfo = buildInfo,
                         updateCheckState = updateCheckState,
                         appUpdateState = updateState,
@@ -734,7 +732,6 @@ private fun TuneFlowShell(
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onVideoMediaKeyHandlerChanged: (((Int) -> Boolean)?) -> Unit,
     appVersionName: String,
-    serverUrl: String,
     buildInfo: AppBuildInfo,
     updateCheckState: AppUpdateCheckUiState,
     appUpdateState: AppUpdateUiState,
@@ -989,7 +986,7 @@ private fun TuneFlowShell(
         username = session?.username.orEmpty(),
         currentTimeText = navClockText,
         appVersionName = appVersionName,
-        serverUrl = serverUrl,
+        serverUrl = session?.serverUrl.orEmpty(),
         buildInfo = buildInfo,
         updateCheckState = updateCheckState,
         appUpdateState = appUpdateState,

@@ -22,7 +22,7 @@ sealed interface PreferredVideoServiceHealth {
 
 suspend fun checkPreferredVideoServiceHealth(
     baseUrl: String,
-    client: OkHttpClient = defaultHealthClient(),
+    client: OkHttpClient = sharedHealthClient,
 ): PreferredVideoServiceHealth {
     val serviceUrl = preferredVideoServiceHttpUrl(baseUrl) ?: return PreferredVideoServiceHealth.Disabled
     val request =
@@ -34,7 +34,7 @@ suspend fun checkPreferredVideoServiceHealth(
     return try {
         withContext(Dispatchers.IO) {
             client.newCall(request).execute().use { response ->
-                val body = runCatching { response.body?.string() }.getOrNull()
+                val body = runCatching { response.peekBody(MAX_HEALTH_BODY_BYTES).string() }.getOrNull()
                 classifyPreferredVideoServiceHealth(response.code, body)
             }
         }
@@ -56,11 +56,12 @@ internal fun classifyPreferredVideoServiceHealth(
     return when {
         status == 200 && tuneFlowEnvelope?.status == "ok" -> PreferredVideoServiceHealth.Reachable
         tuneFlowEnvelope != null -> PreferredVideoServiceHealth.Unavailable
+        status in 502..504 -> PreferredVideoServiceHealth.Unavailable
         else -> PreferredVideoServiceHealth.Incompatible
     }
 }
 
-private fun defaultHealthClient(): OkHttpClient =
+private val sharedHealthClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
         .connectTimeout(5_000L, TimeUnit.MILLISECONDS)
         .readTimeout(5_000L, TimeUnit.MILLISECONDS)
@@ -68,8 +69,10 @@ private fun defaultHealthClient(): OkHttpClient =
         .callTimeout(10_000L, TimeUnit.MILLISECONDS)
         .retryOnConnectionFailure(true)
         .build()
+}
 
 private const val API_VERSION = "v1"
+private const val MAX_HEALTH_BODY_BYTES = 16L * 1024L
 private val HealthJson = Json { ignoreUnknownKeys = true }
 
 @Serializable

@@ -163,6 +163,7 @@ internal fun TuneFlowShellLayout(
     var videoRailViewportBounds by remember { mutableStateOf<IntRect?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
+    val isSettingsActive = currentDestination == ShellDestination.Settings
     BackHandler(enabled = videoState.isFullscreen) {
         videoViewModel.exitFullscreen()
     }
@@ -208,6 +209,7 @@ internal fun TuneFlowShellLayout(
                             onSectionSelected = onSectionSelected,
                             onNowPlaying = onNowPlaying,
                             isNowPlayingActive = showNowPlaying,
+                            isSettingsActive = isSettingsActive,
                             username = username,
                             currentTimeText = currentTimeText,
                             appVersionName = appVersionName,
@@ -442,6 +444,7 @@ private fun NavRail(
     onSectionSelected: (NavSection) -> Unit,
     onNowPlaying: () -> Unit,
     isNowPlayingActive: Boolean,
+    isSettingsActive: Boolean,
     username: String,
     currentTimeText: String,
     appVersionName: String,
@@ -463,26 +466,27 @@ private fun NavRail(
             currentTimeText = currentTimeText,
             appVersionName = appVersionName,
             onOpenSettings = onOpenSettings,
+            selected = isSettingsActive,
         )
 
         NavRailItem(
             label = "Home",
-            selected = currentSection == NavSection.Home && !isNowPlayingActive,
+            selected = currentSection == NavSection.Home && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Home) },
         )
         NavRailItem(
             label = "Albums",
-            selected = currentSection == NavSection.Albums && !isNowPlayingActive,
+            selected = currentSection == NavSection.Albums && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Albums) },
         )
         NavRailItem(
             label = "Playlists",
-            selected = currentSection == NavSection.Playlists && !isNowPlayingActive,
+            selected = currentSection == NavSection.Playlists && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Playlists) },
         )
         NavRailItem(
             label = "Search",
-            selected = currentSection == NavSection.Search && !isNowPlayingActive,
+            selected = currentSection == NavSection.Search && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Search) },
         )
 
@@ -506,9 +510,11 @@ private fun ProfileHeader(
     currentTimeText: String,
     appVersionName: String,
     onOpenSettings: () -> Unit,
+    selected: Boolean,
 ) {
     TuneFlowActionSurface(
         onClick = onOpenSettings,
+        selected = selected,
         shape = TuneFlowShapes.row,
         contentPadding = PaddingValues(6.dp),
         modifier =
@@ -566,6 +572,7 @@ private fun ProfileHeader(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

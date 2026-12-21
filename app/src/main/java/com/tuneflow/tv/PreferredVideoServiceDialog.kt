@@ -38,6 +38,7 @@ import com.tuneflow.core.design.TuneFlowShapes
 import com.tuneflow.feature.video.PreferredVideoServiceHealth
 import com.tuneflow.feature.video.checkPreferredVideoServiceHealth
 import com.tuneflow.feature.video.normalizePreferredVideoServiceUrl
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -50,6 +51,7 @@ internal fun PreferredVideoServiceDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<PreferredVideoServiceHealth?>(null) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
     val urlFocusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
 
@@ -88,6 +90,10 @@ internal fun PreferredVideoServiceDialog(
                     onValueChange = {
                         draftUrl = it
                         error = null
+                        testJob?.cancel()
+                        testJob = null
+                        testing = false
+                        testResult = null
                     },
                     label = { Text("Service URL") },
                     placeholder = { Text("http://192.168.0.128:8090") },
@@ -135,11 +141,27 @@ internal fun PreferredVideoServiceDialog(
                     }
                     OutlinedButton(
                         onClick = {
-                            scope.launch {
-                                testing = true
+                            val normalized = normalizePreferredVideoServiceUrl(draftUrl)
+                            if (normalized.isNullOrEmpty()) {
+                                error = "Enter a valid HTTP or HTTPS service URL."
                                 testResult = null
-                                testResult = checkPreferredVideoServiceHealth(draftUrl)
-                                testing = false
+                            } else {
+                                testJob?.cancel()
+                                lateinit var currentJob: Job
+                                currentJob =
+                                    scope.launch {
+                                        testing = true
+                                        testResult = null
+                                        try {
+                                            testResult = checkPreferredVideoServiceHealth(normalized)
+                                        } finally {
+                                            if (testJob === currentJob) {
+                                                testing = false
+                                                testJob = null
+                                            }
+                                        }
+                                    }
+                                testJob = currentJob
                             }
                         },
                         enabled = draftUrl.isNotBlank() && !testing,

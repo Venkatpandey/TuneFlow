@@ -123,6 +123,21 @@ class TuneFlowShellStateTransitionsTest {
     }
 
     @Test
+    fun settingsOpenIsIdempotent() {
+        val state = TuneFlowShellState().openSettings()
+
+        assertEquals(state, state.openSettings())
+        assertEquals(2, state.backStack.size)
+    }
+
+    @Test
+    fun settingsStackEntryRoundTrips() {
+        val entry = ShellStackEntry(ShellDestination.Settings)
+
+        assertEquals(entry, ShellStackEntry.decode(entry.encode()))
+    }
+
+    @Test
     fun topLevelSection_backGoesHome_thenRequestsExit() {
         val albumsState = TuneFlowShellState().openSection(NavSection.Albums)
 
