@@ -100,8 +100,6 @@ fun HomeScreen(
     onPlayVideo: (VideoHistoryEntry) -> Unit,
     onPlayTracks: (List<TrackSummary>, Int) -> Unit,
     onShuffleLibrary: () -> Unit = {},
-    preferredVideoServiceUrl: String,
-    onPreferredVideoServiceUrlChanged: (String) -> Unit,
     sectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
     modifier: Modifier = Modifier,
 ) {
@@ -118,7 +116,6 @@ fun HomeScreen(
     val playlistsRowState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val initialFocusRequester = remember { FocusRequester() }
     val restoredItemFocusRequester = remember { FocusRequester() }
-    var showPreferredVideoServiceDialog by rememberSaveable { mutableStateOf(false) }
     val visibleFavorites =
         state.favorites.copy(
             tracks =
@@ -299,23 +296,13 @@ fun HomeScreen(
                     )
                 HomeSectionId.QuickActions ->
                     homeQuickActionsSection(
-                        preferredVideoServiceUrl = preferredVideoServiceUrl,
                         isBottomSection = isBottomSection,
                         onOpenSearch = onOpenSearch,
                         onOpenAlbums = onOpenAlbums,
                         onOpenPlaylists = onOpenPlaylists,
-                        onOpenVideoServiceDialog = { showPreferredVideoServiceDialog = true },
                     )
             }
         }
-    }
-
-    if (showPreferredVideoServiceDialog) {
-        PreferredVideoServiceDialog(
-            currentUrl = preferredVideoServiceUrl,
-            onSave = onPreferredVideoServiceUrlChanged,
-            onDismiss = { showPreferredVideoServiceDialog = false },
-        )
     }
 }
 
@@ -611,12 +598,10 @@ private fun LazyListScope.homePlaylistsSection(
 }
 
 private fun LazyListScope.homeQuickActionsSection(
-    preferredVideoServiceUrl: String,
     isBottomSection: Boolean,
     onOpenSearch: () -> Unit,
     onOpenAlbums: () -> Unit,
     onOpenPlaylists: (String?) -> Unit,
-    onOpenVideoServiceDialog: () -> Unit,
 ) {
     item(key = "quick-actions-heading") { SectionHeading("Quick Actions") }
     item(key = "quick-actions-row") {
@@ -640,12 +625,6 @@ private fun LazyListScope.homeQuickActionsSection(
                 ActionCard(
                     title = "All Playlists",
                     onClick = { onOpenPlaylists(null) },
-                )
-            }
-            item {
-                ActionCard(
-                    title = if (preferredVideoServiceUrl.isBlank()) "Video Service: Off" else "Video Service",
-                    onClick = onOpenVideoServiceDialog,
                 )
             }
         }

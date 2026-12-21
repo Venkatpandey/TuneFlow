@@ -33,6 +33,10 @@ internal class TuneFlowNavigationActions(
         updateShellState { it.openVideoHistory() }
     }
 
+    fun openSettings() {
+        updateShellState { it.openSettings() }
+    }
+
     fun openHomeCategory(category: HomeCategoryKind) {
         updateShellState { it.openHomeCategory(category) }
     }

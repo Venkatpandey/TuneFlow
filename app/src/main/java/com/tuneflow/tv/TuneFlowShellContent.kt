@@ -20,7 +20,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tuneflow.core.design.LocalTuneFlowMotion
 import com.tuneflow.core.network.HomeSectionId
 import com.tuneflow.core.network.HomeSectionOrder
+import com.tuneflow.core.network.MotionPreference
 import com.tuneflow.core.network.PlaylistFavoriteStore
+import com.tuneflow.core.network.ScreenScaleOption
 import com.tuneflow.core.network.TrackFavoriteStore
 import com.tuneflow.core.player.PlaybackQueue
 import com.tuneflow.feature.browse.AlbumDetailScreen
@@ -54,6 +56,23 @@ internal fun ShellContent(
     videoViewModel: com.tuneflow.feature.video.VideoViewModel,
     streamModeLabel: String,
     onCycleStreamMode: () -> Unit,
+    username: String,
+    serverUrl: String,
+    buildInfo: AppBuildInfo,
+    updateCheckState: AppUpdateCheckUiState,
+    appUpdateState: AppUpdateUiState,
+    updatesEnabled: Boolean,
+    onCheckForUpdates: () -> Unit,
+    currentThemeId: String,
+    onPreviewTheme: (String) -> Unit,
+    onSaveTheme: (String) -> Unit,
+    onCancelThemePreview: () -> Unit,
+    screenScale: ScreenScaleOption,
+    onScreenScaleSelected: (ScreenScaleOption) -> Unit,
+    motionPreference: MotionPreference,
+    onMotionPreferenceSelected: (MotionPreference) -> Unit,
+    onSaveHomeSectionOrder: (List<HomeSectionId>) -> Unit,
+    onLogout: () -> Unit,
     autoFocusNowPlayingTransport: Boolean,
     onNowPlayingAutoFocusConsumed: () -> Unit,
     onVideoViewportBoundsChanged: (IntRect?) -> Unit,
@@ -145,9 +164,33 @@ internal fun ShellContent(
                     onShuffleLibrary = {
                         homeViewModel.shuffleLibrary(onTracksLoaded = onShuffleTracks)
                     },
+                    sectionOrder = homeSectionOrder,
+                )
+            }
+            ShellDestination.Settings -> {
+                SettingsScreen(
+                    username = username,
+                    serverUrl = serverUrl,
+                    streamModeLabel = streamModeLabel,
+                    onCycleStreamMode = onCycleStreamMode,
                     preferredVideoServiceUrl = preferredVideoServiceUrl,
                     onPreferredVideoServiceUrlChanged = onPreferredVideoServiceUrlChanged,
-                    sectionOrder = homeSectionOrder,
+                    buildInfo = buildInfo,
+                    updateCheckState = updateCheckState,
+                    appUpdateState = appUpdateState,
+                    updatesEnabled = updatesEnabled,
+                    onCheckForUpdates = onCheckForUpdates,
+                    currentThemeId = currentThemeId,
+                    onPreviewTheme = onPreviewTheme,
+                    onSaveTheme = onSaveTheme,
+                    onCancelThemePreview = onCancelThemePreview,
+                    screenScale = screenScale,
+                    onScreenScaleSelected = onScreenScaleSelected,
+                    motionPreference = motionPreference,
+                    onMotionPreferenceSelected = onMotionPreferenceSelected,
+                    homeSectionOrder = homeSectionOrder,
+                    onSaveHomeSectionOrder = onSaveHomeSectionOrder,
+                    onLogout = onLogout,
                 )
             }
             ShellDestination.VideoHistory -> {

@@ -344,7 +344,7 @@ private fun isValidVideoResponse(video: VideoHistoryEntry): Boolean =
         video.lastPlayedAt.isNotBlank() &&
         (video.thumbnailUrl == null || video.thumbnailUrl.toHttpUrlOrNull() != null)
 
-private fun preferredVideoServiceHttpUrl(baseUrl: String): HttpUrl? =
+internal fun preferredVideoServiceHttpUrl(baseUrl: String): HttpUrl? =
     normalizePreferredVideoServiceUrl(baseUrl)
         ?.takeIf(String::isNotEmpty)
         ?.plus("/")

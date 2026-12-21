@@ -105,6 +105,24 @@ class TuneFlowShellStateTransitionsTest {
     }
 
     @Test
+    fun settingsOpensFromHomeAndBackReturnsHome() {
+        val settingsState = TuneFlowShellState().openSettings()
+
+        assertEquals(ShellDestination.Settings, settingsState.currentDestination)
+        assertEquals(NavSection.Home, settingsState.currentSection)
+        assertEquals(ShellDestination.Home, settingsState.popDestination().currentDestination)
+    }
+
+    @Test
+    fun settingsOpensOverAlbumsAndPreservesUnderlyingSection() {
+        val settingsState = TuneFlowShellState().openSection(NavSection.Albums).openSettings()
+
+        assertEquals(ShellDestination.Settings, settingsState.currentDestination)
+        assertEquals(NavSection.Albums, settingsState.currentSection)
+        assertEquals(ShellDestination.Albums, settingsState.popDestination().currentDestination)
+    }
+
+    @Test
     fun topLevelSection_backGoesHome_thenRequestsExit() {
         val albumsState = TuneFlowShellState().openSection(NavSection.Albums)
 
