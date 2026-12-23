@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -47,8 +48,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +63,7 @@ import com.tuneflow.core.design.TuneFlowArtwork
 import com.tuneflow.core.design.TuneFlowShapes
 import com.tuneflow.core.network.HomeSectionId
 import com.tuneflow.core.network.HomeSectionOrder
+import com.tuneflow.core.network.MotionPreference
 import com.tuneflow.core.network.PlaylistFavoriteStore
 import com.tuneflow.core.network.ScreenScaleOption
 import com.tuneflow.core.network.TrackFavoriteStore
@@ -95,6 +95,22 @@ internal fun TuneFlowShellLayout(
     username: String,
     currentTimeText: String,
     appVersionName: String,
+    serverUrl: String,
+    buildInfo: AppBuildInfo,
+    updateCheckState: AppUpdateCheckUiState,
+    appUpdateState: AppUpdateUiState,
+    updatesEnabled: Boolean,
+    onCheckForUpdates: () -> Unit,
+    currentThemeId: String,
+    onPreviewTheme: (String) -> Unit,
+    onSaveTheme: (String) -> Unit,
+    onCancelThemePreview: () -> Unit,
+    screenScale: ScreenScaleOption,
+    onScreenScaleSelected: (ScreenScaleOption) -> Unit,
+    motionPreference: MotionPreference,
+    onMotionPreferenceSelected: (MotionPreference) -> Unit,
+    onSaveHomeSectionOrder: (List<HomeSectionId>) -> Unit,
+    onLogout: () -> Unit,
     playbackQueue: PlaybackQueue,
     playbackPositionMs: Long,
     screensaverActive: Boolean,
@@ -139,7 +155,7 @@ internal fun TuneFlowShellLayout(
     onPreferredVideoServiceUrlChanged: (String) -> Unit,
     showExitPrompt: Boolean,
     favoriteErrorMessage: String?,
-    onOpenAbout: () -> Unit,
+    onOpenSettings: () -> Unit,
     homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
 ) {
     val videoSurfacePlayer by videoViewModel.surfacePlayer.collectAsState()
@@ -147,6 +163,7 @@ internal fun TuneFlowShellLayout(
     var videoRailViewportBounds by remember { mutableStateOf<IntRect?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
+    val isSettingsActive = currentDestination == ShellDestination.Settings
     BackHandler(enabled = videoState.isFullscreen) {
         videoViewModel.exitFullscreen()
     }
@@ -192,10 +209,11 @@ internal fun TuneFlowShellLayout(
                             onSectionSelected = onSectionSelected,
                             onNowPlaying = onNowPlaying,
                             isNowPlayingActive = showNowPlaying,
+                            isSettingsActive = isSettingsActive,
                             username = username,
                             currentTimeText = currentTimeText,
                             appVersionName = appVersionName,
-                            onOpenAbout = onOpenAbout,
+                            onOpenSettings = onOpenSettings,
                         )
 
                         Spacer(Modifier.width(22.dp))
@@ -228,6 +246,23 @@ internal fun TuneFlowShellLayout(
                                 videoViewModel = videoViewModel,
                                 streamModeLabel = streamModeLabel,
                                 onCycleStreamMode = onCycleStreamMode,
+                                username = username,
+                                serverUrl = serverUrl,
+                                buildInfo = buildInfo,
+                                updateCheckState = updateCheckState,
+                                appUpdateState = appUpdateState,
+                                updatesEnabled = updatesEnabled,
+                                onCheckForUpdates = onCheckForUpdates,
+                                currentThemeId = currentThemeId,
+                                onPreviewTheme = onPreviewTheme,
+                                onSaveTheme = onSaveTheme,
+                                onCancelThemePreview = onCancelThemePreview,
+                                screenScale = screenScale,
+                                onScreenScaleSelected = onScreenScaleSelected,
+                                motionPreference = motionPreference,
+                                onMotionPreferenceSelected = onMotionPreferenceSelected,
+                                onSaveHomeSectionOrder = onSaveHomeSectionOrder,
+                                onLogout = onLogout,
                                 autoFocusNowPlayingTransport = autoFocusNowPlayingTransport,
                                 onNowPlayingAutoFocusConsumed = onNowPlayingAutoFocusConsumed,
                                 onVideoViewportBoundsChanged = { videoViewportBounds = it },
@@ -409,10 +444,11 @@ private fun NavRail(
     onSectionSelected: (NavSection) -> Unit,
     onNowPlaying: () -> Unit,
     isNowPlayingActive: Boolean,
+    isSettingsActive: Boolean,
     username: String,
     currentTimeText: String,
     appVersionName: String,
-    onOpenAbout: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(
         modifier =
@@ -429,27 +465,28 @@ private fun NavRail(
             username = username,
             currentTimeText = currentTimeText,
             appVersionName = appVersionName,
-            onOpenAbout = onOpenAbout,
+            onOpenSettings = onOpenSettings,
+            selected = isSettingsActive,
         )
 
         NavRailItem(
             label = "Home",
-            selected = currentSection == NavSection.Home && !isNowPlayingActive,
+            selected = currentSection == NavSection.Home && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Home) },
         )
         NavRailItem(
             label = "Albums",
-            selected = currentSection == NavSection.Albums && !isNowPlayingActive,
+            selected = currentSection == NavSection.Albums && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Albums) },
         )
         NavRailItem(
             label = "Playlists",
-            selected = currentSection == NavSection.Playlists && !isNowPlayingActive,
+            selected = currentSection == NavSection.Playlists && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Playlists) },
         )
         NavRailItem(
             label = "Search",
-            selected = currentSection == NavSection.Search && !isNowPlayingActive,
+            selected = currentSection == NavSection.Search && !isNowPlayingActive && !isSettingsActive,
             onClick = { onSectionSelected(NavSection.Search) },
         )
 
@@ -472,146 +509,73 @@ private fun ProfileHeader(
     username: String,
     currentTimeText: String,
     appVersionName: String,
-    onOpenAbout: () -> Unit,
+    onOpenSettings: () -> Unit,
+    selected: Boolean,
 ) {
-    var focused by remember { mutableStateOf(false) }
-    var longPressHandled by remember { mutableStateOf(false) }
-    Row(
+    TuneFlowActionSurface(
+        onClick = onOpenSettings,
+        selected = selected,
+        shape = TuneFlowShapes.row,
+        contentPadding = PaddingValues(6.dp),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(TuneFlowShapes.row)
-                .background(
-                    if (focused) {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    } else {
-                        Color.Transparent
-                    },
-                )
-                .border(
-                    width = if (focused) 2.dp else 1.dp,
-                    color =
-                        if (focused) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                        },
-                    shape = TuneFlowShapes.row,
-                )
-                .onPreviewKeyEvent { event ->
-                    when (
-                        profileAboutKeyAction(
-                            keyCode = event.nativeKeyEvent.keyCode,
-                            action = event.nativeKeyEvent.action,
-                            repeatCount = event.nativeKeyEvent.repeatCount,
-                            longPressHandled = longPressHandled,
-                        )
-                    ) {
-                        ProfileAboutKeyAction.Ignore -> false
-                        ProfileAboutKeyAction.Consume -> true
-                        ProfileAboutKeyAction.Reset -> {
-                            val shouldOpenOnTap =
-                                event.nativeKeyEvent.action == AndroidKeyEvent.ACTION_UP &&
-                                    !longPressHandled &&
-                                    (
-                                        event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
-                                            event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
-                                            event.nativeKeyEvent.keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
-                                    )
-                            longPressHandled = false
-                            if (shouldOpenOnTap) {
-                                onOpenAbout()
-                            }
-                            true
-                        }
-                        ProfileAboutKeyAction.OpenAbout -> {
-                            longPressHandled = true
-                            onOpenAbout()
-                            true
-                        }
-                    }
-                }
-                .onFocusChanged { focusState -> focused = focusState.isFocused }
                 .semantics {
                     role = Role.Button
                     contentDescription =
-                        "User profile: ${username.ifBlank { "TuneFlow" }}. " +
-                        "App version $appVersionName. Select or hold for app information and log out."
-                    onClick {
-                        onOpenAbout()
-                        true
-                    }
-                    onLongClick {
-                        onOpenAbout()
-                        true
-                    }
-                }
-                .focusable()
-                .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+                        "Settings. Signed in as ${username.ifBlank { "TuneFlow" }}. " +
+                        "App version $appVersionName."
+                },
     ) {
-        Box(
+        Row(
             modifier =
                 Modifier
-                    .size(44.dp)
-                    .clip(TuneFlowShapes.avatar)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
-                        TuneFlowShapes.avatar,
-                    ),
-            contentAlignment = Alignment.Center,
+                    .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = username.ifBlank { "TuneFlow" }.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Box(
+                modifier =
+                    Modifier
+                        .size(44.dp)
+                        .clip(TuneFlowShapes.avatar)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            TuneFlowShapes.avatar,
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = username.ifBlank { "TuneFlow" }.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Column {
+                Text(
+                    text = currentTimeText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "v$appVersionName",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        Column {
-            Text(
-                text = currentTimeText,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-            Text(
-                text = "v$appVersionName",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-internal enum class ProfileAboutKeyAction {
-    Ignore,
-    Consume,
-    Reset,
-    OpenAbout,
-}
-
-internal fun profileAboutKeyAction(
-    keyCode: Int,
-    action: Int,
-    repeatCount: Int,
-    longPressHandled: Boolean,
-): ProfileAboutKeyAction {
-    val isSelectKey =
-        keyCode == AndroidKeyEvent.KEYCODE_DPAD_CENTER ||
-            keyCode == AndroidKeyEvent.KEYCODE_ENTER ||
-            keyCode == AndroidKeyEvent.KEYCODE_NUMPAD_ENTER
-    return when {
-        !isSelectKey -> ProfileAboutKeyAction.Ignore
-        action == AndroidKeyEvent.ACTION_UP -> ProfileAboutKeyAction.Reset
-        action != AndroidKeyEvent.ACTION_DOWN -> ProfileAboutKeyAction.Consume
-        repeatCount == 0 -> ProfileAboutKeyAction.Reset
-        longPressHandled -> ProfileAboutKeyAction.Consume
-        else -> ProfileAboutKeyAction.OpenAbout
     }
 }
 

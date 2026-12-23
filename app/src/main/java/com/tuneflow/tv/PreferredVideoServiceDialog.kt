@@ -20,18 +20,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tuneflow.core.design.TuneFlowShapes
+import com.tuneflow.feature.video.PreferredVideoServiceHealth
+import com.tuneflow.feature.video.checkPreferredVideoServiceHealth
 import com.tuneflow.feature.video.normalizePreferredVideoServiceUrl
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun PreferredVideoServiceDialog(
@@ -41,7 +49,11 @@ internal fun PreferredVideoServiceDialog(
 ) {
     var draftUrl by remember(currentUrl) { mutableStateOf(currentUrl) }
     var error by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<PreferredVideoServiceHealth?>(null) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
     val urlFocusRequester = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -78,6 +90,10 @@ internal fun PreferredVideoServiceDialog(
                     onValueChange = {
                         draftUrl = it
                         error = null
+                        testJob?.cancel()
+                        testJob = null
+                        testing = false
+                        testResult = null
                     },
                     label = { Text("Service URL") },
                     placeholder = { Text("http://192.168.0.128:8090") },
@@ -96,6 +112,14 @@ internal fun PreferredVideoServiceDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                testResult?.let { result ->
+                    Text(
+                        text = preferredVideoServiceHealthText(result),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
@@ -114,6 +138,36 @@ internal fun PreferredVideoServiceDialog(
                         shape = TuneFlowShapes.row,
                     ) {
                         Text("Disable")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val normalized = normalizePreferredVideoServiceUrl(draftUrl)
+                            if (normalized.isNullOrEmpty()) {
+                                error = "Enter a valid HTTP or HTTPS service URL."
+                                testResult = null
+                            } else {
+                                testJob?.cancel()
+                                lateinit var currentJob: Job
+                                currentJob =
+                                    scope.launch {
+                                        testing = true
+                                        testResult = null
+                                        try {
+                                            testResult = checkPreferredVideoServiceHealth(normalized)
+                                        } finally {
+                                            if (testJob === currentJob) {
+                                                testing = false
+                                                testJob = null
+                                            }
+                                        }
+                                    }
+                                testJob = currentJob
+                            }
+                        },
+                        enabled = draftUrl.isNotBlank() && !testing,
+                        shape = TuneFlowShapes.row,
+                    ) {
+                        Text(if (testing) "Testing…" else "Test connection")
                     }
                     Button(
                         onClick = {
@@ -138,3 +192,11 @@ internal fun PreferredVideoServiceDialog(
         urlFocusRequester.requestFocus()
     }
 }
+
+private fun preferredVideoServiceHealthText(result: PreferredVideoServiceHealth): String =
+    when (result) {
+        PreferredVideoServiceHealth.Disabled -> "Enter a service URL to test."
+        PreferredVideoServiceHealth.Reachable -> "Service reachable."
+        PreferredVideoServiceHealth.Incompatible -> "Server responded, but it is not a TuneFlow video service."
+        PreferredVideoServiceHealth.Unavailable -> "Service unreachable."
+    }

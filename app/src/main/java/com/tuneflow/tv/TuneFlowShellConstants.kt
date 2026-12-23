@@ -26,6 +26,8 @@ internal sealed interface ShellDestination {
     data object VideoHistory : ShellDestination
 
     data object NowPlaying : ShellDestination
+
+    data object Settings : ShellDestination
 }
 
 internal fun NavSection.toDestination(): ShellDestination =

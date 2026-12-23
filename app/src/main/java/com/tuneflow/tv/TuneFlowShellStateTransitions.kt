@@ -63,6 +63,18 @@ internal fun TuneFlowShellState.openVideoHistory(): TuneFlowShellState =
         )
     }
 
+internal fun TuneFlowShellState.openSettings(): TuneFlowShellState =
+    if (currentDestination == ShellDestination.Settings) {
+        this
+    } else {
+        copy(
+            backStack = backStack + ShellStackEntry(ShellDestination.Settings),
+            autoFocusNowPlayingTransport = false,
+            pendingFocusRestore = null,
+            showExitPrompt = false,
+        )
+    }
+
 internal fun TuneFlowShellState.enableNowPlayingTransportFocus(): TuneFlowShellState =
     openNowPlaying().copy(autoFocusNowPlayingTransport = true)
 

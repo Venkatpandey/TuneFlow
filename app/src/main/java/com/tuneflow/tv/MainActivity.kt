@@ -170,12 +170,10 @@ class MainActivity : ComponentActivity() {
                 remember(previewThemeId, currentThemeId) {
                     TuneFlowThemes.fromId(previewThemeId ?: currentThemeId)
                 }
-            var showSettingsDialog by rememberSaveable { mutableStateOf(false) }
 
             TuneFlowTheme(theme = activeTheme, motionEnabled = motionEnabled) {
                 val updateState by appUpdateCoordinator.state.collectAsStateWithLifecycle()
                 val updateCheckState by appUpdateCoordinator.checkState.collectAsStateWithLifecycle()
-                var showAboutDialog by rememberSaveable { mutableStateOf(false) }
                 val buildInfo =
                     remember {
                         AppBuildInfo(
@@ -196,7 +194,6 @@ class MainActivity : ComponentActivity() {
                         factory = authViewModelFactory(authRepository, sessionStore),
                     )
                 val authState by authViewModel.uiState.collectAsStateWithLifecycle()
-                val currentSession by sessionStore.sessionFlow.collectAsStateWithLifecycle(initialValue = null)
                 LaunchedEffect(Unit) {
                     sessionStore.sessionFlow.collect { session ->
                         browseRepository.synchronizeSession(session)
@@ -239,35 +236,11 @@ class MainActivity : ComponentActivity() {
                         onScreensaverActiveChanged = { screensaverActive = it },
                         onVideoMediaKeyHandlerChanged = { videoMediaKeyHandler = it },
                         appVersionName = BuildConfig.VERSION_NAME,
-                        homeSectionOrder = homeSectionOrder,
-                        onOpenAbout = { showAboutDialog = true },
-                        onExitApp = ::closeAppToSystem,
-                    )
-                }
-
-                if (showAboutDialog) {
-                    AppAboutDialog(
                         buildInfo = buildInfo,
-                        accountUsername = currentSession?.username,
-                        accountServerUrl = currentSession?.serverUrl,
                         updateCheckState = updateCheckState,
+                        appUpdateState = updateState,
                         updatesEnabled = BuildConfig.APP_UPDATE_ENABLED,
                         onCheckForUpdates = appUpdateCoordinator::checkNow,
-                        onLogout = {
-                            showAboutDialog = false
-                            playerManager.stopAndClear()
-                            authViewModel.logout()
-                        },
-                        onOpenSettings = {
-                            showAboutDialog = false
-                            showSettingsDialog = true
-                        },
-                        onDismiss = { showAboutDialog = false },
-                    )
-                }
-
-                if (showSettingsDialog) {
-                    AppSettingsDialog(
                         currentThemeId = currentThemeId,
                         onPreviewTheme = { previewThemeId = it },
                         onSaveTheme = { themeId ->
@@ -275,38 +248,35 @@ class MainActivity : ComponentActivity() {
                                 themePreferencesStore.setThemeId(themeId)
                             }
                             previewThemeId = null
-                            showSettingsDialog = false
                         },
-                        onCancelTheme = {
-                            previewThemeId = null
-                            showSettingsDialog = false
-                        },
-                        currentScreenScale = screenScaleOption,
+                        onCancelThemePreview = { previewThemeId = null },
+                        screenScale = screenScaleOption,
                         onScreenScaleSelected = { scale ->
                             lifecycleScope.launch {
                                 playbackPreferencesStore.setScreenScale(scale)
                             }
                         },
-                        currentMotionPreference = motionPreference,
+                        motionPreference = motionPreference,
                         onMotionPreferenceSelected = { preference ->
                             lifecycleScope.launch {
                                 accessibilityPreferencesStore.setMotionPreference(preference)
                             }
                         },
-                        currentHomeSectionOrder = homeSectionOrder,
                         onSaveHomeSectionOrder = { order ->
                             lifecycleScope.launch {
                                 homeLayoutPreferencesStore.setHomeSectionOrder(order)
                             }
                         },
+                        onLogout = {
+                            playerManager.stopAndClear()
+                            authViewModel.logout()
+                        },
+                        homeSectionOrder = homeSectionOrder,
+                        onExitApp = ::closeAppToSystem,
                     )
                 }
 
                 LaunchedEffect(updateState) {
-                    if (updateState is AppUpdateUiState.Available) {
-                        showAboutDialog = false
-                        showSettingsDialog = false
-                    }
                     val ready = updateState as? AppUpdateUiState.ReadyToInstall ?: return@LaunchedEffect
                     val errorMessage = launchPackageInstaller(ready.apkFile)
                     if (errorMessage == null) {
@@ -762,8 +732,22 @@ private fun TuneFlowShell(
     onScreensaverActiveChanged: (Boolean) -> Unit,
     onVideoMediaKeyHandlerChanged: (((Int) -> Boolean)?) -> Unit,
     appVersionName: String,
+    buildInfo: AppBuildInfo,
+    updateCheckState: AppUpdateCheckUiState,
+    appUpdateState: AppUpdateUiState,
+    updatesEnabled: Boolean,
+    onCheckForUpdates: () -> Unit,
+    currentThemeId: String,
+    onPreviewTheme: (String) -> Unit,
+    onSaveTheme: (String) -> Unit,
+    onCancelThemePreview: () -> Unit,
+    screenScale: ScreenScaleOption,
+    onScreenScaleSelected: (ScreenScaleOption) -> Unit,
+    motionPreference: MotionPreference,
+    onMotionPreferenceSelected: (MotionPreference) -> Unit,
+    onSaveHomeSectionOrder: (List<HomeSectionId>) -> Unit,
+    onLogout: () -> Unit,
     homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
-    onOpenAbout: () -> Unit,
     onExitApp: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -1001,6 +985,23 @@ private fun TuneFlowShell(
         showNowPlaying = shellState.showNowPlaying,
         username = session?.username.orEmpty(),
         currentTimeText = navClockText,
+        appVersionName = appVersionName,
+        serverUrl = session?.serverUrl.orEmpty(),
+        buildInfo = buildInfo,
+        updateCheckState = updateCheckState,
+        appUpdateState = appUpdateState,
+        updatesEnabled = updatesEnabled,
+        onCheckForUpdates = onCheckForUpdates,
+        currentThemeId = currentThemeId,
+        onPreviewTheme = onPreviewTheme,
+        onSaveTheme = onSaveTheme,
+        onCancelThemePreview = onCancelThemePreview,
+        screenScale = screenScale,
+        onScreenScaleSelected = onScreenScaleSelected,
+        motionPreference = motionPreference,
+        onMotionPreferenceSelected = onMotionPreferenceSelected,
+        onSaveHomeSectionOrder = onSaveHomeSectionOrder,
+        onLogout = onLogout,
         playbackQueue = playbackState.queue,
         playbackPositionMs = playbackPositionMs,
         screensaverActive = screensaverState.active,
@@ -1052,8 +1053,7 @@ private fun TuneFlowShell(
         },
         showExitPrompt = shellState.showExitPrompt,
         favoriteErrorMessage = favoriteError?.message,
-        appVersionName = appVersionName,
-        onOpenAbout = onOpenAbout,
+        onOpenSettings = navigationActions::openSettings,
         homeSectionOrder = homeSectionOrder,
     )
 }

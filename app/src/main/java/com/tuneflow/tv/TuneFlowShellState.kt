@@ -30,6 +30,7 @@ internal data class TuneFlowShellState(
                     ShellDestination.Albums -> NavSection.Albums
                     ShellDestination.Playlists -> NavSection.Playlists
                     ShellDestination.Search -> NavSection.Search
+                    ShellDestination.Settings,
                     is ShellDestination.Album,
                     is ShellDestination.Artist,
                     ShellDestination.NowPlaying,
@@ -89,6 +90,7 @@ internal data class ShellStackEntry(
                 is ShellDestination.Artist -> "artist:${destination.artistId.urlEncode()}"
                 ShellDestination.VideoHistory -> "videoHistory"
                 ShellDestination.NowPlaying -> "nowPlaying"
+                ShellDestination.Settings -> "settings"
             }
         val focusValue = returnFocus?.let { "${it.kind.name}:${it.id.urlEncode()}" }.orEmpty()
         return "$destinationValue|$focusValue"
@@ -106,6 +108,7 @@ internal data class ShellStackEntry(
                     destinationValue == "search" -> ShellDestination.Search
                     destinationValue == "videoHistory" -> ShellDestination.VideoHistory
                     destinationValue == "nowPlaying" -> ShellDestination.NowPlaying
+                    destinationValue == "settings" -> ShellDestination.Settings
                     destinationValue.startsWith("homeCategory:") ->
                         ShellDestination.HomeCategory(HomeCategoryKind.valueOf(destinationValue.substringAfter(':')))
                     destinationValue.startsWith("album:") ->
