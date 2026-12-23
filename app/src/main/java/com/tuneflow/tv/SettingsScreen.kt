@@ -282,7 +282,7 @@ private fun SettingsValueRow(
     value: String,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.width(SETTINGS_CONTROL_WIDTH),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -298,6 +298,7 @@ private fun SettingsValueRow(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -317,7 +318,7 @@ private fun SettingsActionRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         modifier =
             modifier
-                .fillMaxWidth()
+                .width(SETTINGS_CONTROL_WIDTH)
                 .semantics {
                     role = Role.Button
                     contentDescription = "$title. $summary."
@@ -424,3 +425,5 @@ internal fun safeServerHost(serverUrl: String?): String {
     val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
     return authority.substringAfterLast('@').trim().takeIf(String::isNotBlank).orEmpty()
 }
+
+private val SETTINGS_CONTROL_WIDTH = 560.dp
