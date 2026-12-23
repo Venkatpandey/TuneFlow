@@ -351,6 +351,9 @@ internal fun TuneFlowShellLayout(
                     onExitFullscreen = videoViewModel::exitFullscreen,
                     onChooseAnother = videoViewModel::chooseAnother,
                     onStop = videoViewModel::stopVideo,
+                    queueItems = playbackQueue.items,
+                    currentQueueIndex = playbackQueue.currentIndex,
+                    onSelectQueueTrack = videoViewModel::playFromIndex,
                 )
             }
         }
