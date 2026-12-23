@@ -265,6 +265,15 @@ private fun NativeVideoControlsOverlay(
             captionMenuVisible = false
         }
     }
+    LaunchedEffect(activityToken, queueVisible) {
+        if (queueVisible) {
+            delay(NATIVE_QUEUE_HIDE_DELAY_MS)
+            queueVisible = false
+            qualityMenuVisible = false
+            captionMenuVisible = false
+            activityToken += 1
+        }
+    }
     LaunchedEffect(controlsVisible, queueVisible) {
         if (controlsVisible && !queueVisible) {
             playFocusRequester.requestFocus()
@@ -334,7 +343,7 @@ private fun NativeVideoControlsOverlay(
                             true
                         }
                         NativeControlAction.None -> {
-                            if (controlsVisible && !queueVisible) activityToken += 1
+                            if (controlsVisible) activityToken += 1
                             false
                         }
                     }
@@ -760,6 +769,7 @@ private fun formatVideoTime(positionMs: Long): String {
 }
 
 private const val NATIVE_CONTROLS_HIDE_DELAY_MS = 3_000L
+private const val NATIVE_QUEUE_HIDE_DELAY_MS = 5_000L
 private const val NATIVE_SEEK_MS = 10_000L
 
 @Composable
