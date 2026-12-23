@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -43,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -73,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.tuneflow.core.design.LocalTuneFlowMotion
 import com.tuneflow.core.design.TuneFlowActionSurface
+import com.tuneflow.core.player.QueueItem
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 
@@ -88,6 +92,9 @@ fun NativeVideoPlayerSurface(
     onExitFullscreen: () -> Unit = {},
     onChooseAnother: () -> Unit = {},
     onStop: () -> Unit = {},
+    queueItems: List<QueueItem> = emptyList(),
+    currentQueueIndex: Int = 0,
+    onSelectQueueTrack: (Int) -> Unit = {},
 ) {
     val view = remember(player, host) { player.createSurfaceView(host.context) }
     val colorScheme = MaterialTheme.colorScheme
@@ -95,7 +102,18 @@ fun NativeVideoPlayerSurface(
     val shapes = MaterialTheme.shapes
     val motion = LocalTuneFlowMotion.current
     val controlsView =
-        remember(player, trackDetails, host, requestFocus, colorScheme, typography, shapes, motion) {
+        remember(
+            player,
+            trackDetails,
+            host,
+            requestFocus,
+            colorScheme,
+            typography,
+            shapes,
+            motion,
+            queueItems,
+            currentQueueIndex,
+        ) {
             if (requestFocus) {
                 ComposeView(host.context).apply {
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -112,6 +130,9 @@ fun NativeVideoPlayerSurface(
                                     onExitFullscreen = onExitFullscreen,
                                     onChooseAnother = onChooseAnother,
                                     onStop = onStop,
+                                    queueItems = queueItems,
+                                    currentQueueIndex = currentQueueIndex,
+                                    onSelectQueueTrack = onSelectQueueTrack,
                                 )
                             }
                         }
@@ -219,10 +240,14 @@ private fun NativeVideoControlsOverlay(
     onExitFullscreen: () -> Unit,
     onChooseAnother: () -> Unit,
     onStop: () -> Unit,
+    queueItems: List<QueueItem>,
+    currentQueueIndex: Int,
+    onSelectQueueTrack: (Int) -> Unit,
 ) {
     val playerState by player.state.collectAsState()
     val controls by player.nativeControls.collectAsState()
     var controlsVisible by remember { mutableStateOf(true) }
+    var queueVisible by remember { mutableStateOf(false) }
     var activityToken by remember { mutableStateOf(0L) }
     var qualityMenuVisible by remember { mutableStateOf(false) }
     var captionMenuVisible by remember { mutableStateOf(false) }
@@ -232,19 +257,27 @@ private fun NativeVideoControlsOverlay(
     val durationMs = playerState.durationMsForControls()
     val loading = shouldShowNativeVideoLoading(playerState)
 
-    LaunchedEffect(activityToken, controlsVisible) {
-        if (controlsVisible) {
+    LaunchedEffect(activityToken, controlsVisible, queueVisible) {
+        if (controlsVisible && !queueVisible) {
             delay(NATIVE_CONTROLS_HIDE_DELAY_MS)
             controlsVisible = false
             qualityMenuVisible = false
             captionMenuVisible = false
         }
     }
-    LaunchedEffect(controlsVisible) {
-        if (controlsVisible) playFocusRequester.requestFocus() else rootFocusRequester.requestFocus()
+    LaunchedEffect(controlsVisible, queueVisible) {
+        if (controlsVisible && !queueVisible) {
+            playFocusRequester.requestFocus()
+        } else if (!controlsVisible) {
+            rootFocusRequester.requestFocus()
+        }
     }
     BackHandler {
-        if (controlsVisible) {
+        if (queueVisible) {
+            queueVisible = false
+            qualityMenuVisible = false
+            captionMenuVisible = false
+        } else if (controlsVisible) {
             controlsVisible = false
             qualityMenuVisible = false
             captionMenuVisible = false
@@ -261,9 +294,24 @@ private fun NativeVideoControlsOverlay(
                 .focusable()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (nativeControlAction(event.nativeKeyEvent.keyCode, controlsVisible)) {
+                    when (nativeControlAction(event.nativeKeyEvent.keyCode, controlsVisible, queueVisible)) {
                         NativeControlAction.ShowControls -> {
                             controlsVisible = true
+                            activityToken += 1
+                            true
+                        }
+                        NativeControlAction.ShowQueue -> {
+                            if (queueItems.size > 1) {
+                                queueVisible = true
+                                controlsVisible = true
+                                activityToken += 1
+                            }
+                            true
+                        }
+                        NativeControlAction.HideQueue -> {
+                            queueVisible = false
+                            qualityMenuVisible = false
+                            captionMenuVisible = false
                             activityToken += 1
                             true
                         }
@@ -286,7 +334,7 @@ private fun NativeVideoControlsOverlay(
                             true
                         }
                         NativeControlAction.None -> {
-                            if (controlsVisible) activityToken += 1
+                            if (controlsVisible && !queueVisible) activityToken += 1
                             false
                         }
                     }
@@ -326,6 +374,17 @@ private fun NativeVideoControlsOverlay(
                         .padding(horizontal = 34.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (queueVisible) {
+                    VideoQueueRail(
+                        items = queueItems,
+                        currentIndex = currentQueueIndex,
+                        onSelect = { index ->
+                            queueVisible = false
+                            activityToken += 1
+                            onSelectQueueTrack(index)
+                        },
+                    )
+                }
                 VideoTrackDetailsBlock(trackDetails)
                 LinearProgressIndicator(
                     progress = { if (durationMs > 0L) positionMs.toFloat() / durationMs else 0f },
@@ -510,8 +569,121 @@ private fun VideoTrackDetailsBlock(trackDetails: VideoTrackDetails) {
     }
 }
 
+@Composable
+private fun VideoQueueRail(
+    items: List<QueueItem>,
+    currentIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val currentItemFocusRequester = remember(items, currentIndex) { FocusRequester() }
+
+    LaunchedEffect(items, currentIndex) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val clampedIndex = currentIndex.coerceIn(0, items.lastIndex)
+        listState.scrollToItem(clampedIndex)
+        withFrameNanos { }
+        currentItemFocusRequester.requestFocus()
+    }
+
+    LazyRow(
+        state = listState,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        itemsIndexed(items, key = { _, track -> track.id }) { index, track ->
+            VideoQueueCard(
+                item = track,
+                isCurrent = index == currentIndex,
+                focusRequester = currentItemFocusRequester.takeIf { index == currentIndex },
+                onClick = { onSelect(index) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoQueueCard(
+    item: QueueItem,
+    isCurrent: Boolean,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TuneFlowActionSurface(
+        onClick = onClick,
+        selected = isCurrent,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            modifier
+                .width(176.dp)
+                .height(112.dp)
+                .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .semantics {
+                    contentDescription = "Track: ${item.title} by ${item.artist}.${if (isCurrent) " Currently playing." else ""}"
+                },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                AsyncImage(
+                    model = item.artUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isCurrent) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(4.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(Color.Black.copy(alpha = 0.68f))
+                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                    ) {
+                        Text(
+                            text = "Now playing",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.artist,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 internal enum class NativeControlAction {
     ShowControls,
+    ShowQueue,
+    HideQueue,
     HideControls,
     ExitFullscreen,
     SeekBack,
@@ -522,9 +694,29 @@ internal enum class NativeControlAction {
 internal fun nativeControlAction(
     keyCode: Int,
     controlsVisible: Boolean,
+    queueVisible: Boolean,
+): NativeControlAction =
+    if (queueVisible) {
+        nativeControlActionForQueue(keyCode)
+    } else {
+        nativeControlActionWithoutQueue(keyCode, controlsVisible)
+    }
+
+private fun nativeControlActionForQueue(keyCode: Int): NativeControlAction =
+    when (keyCode) {
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_DPAD_UP,
+        -> NativeControlAction.HideQueue
+        else -> NativeControlAction.None
+    }
+
+private fun nativeControlActionWithoutQueue(
+    keyCode: Int,
+    controlsVisible: Boolean,
 ): NativeControlAction =
     when (keyCode) {
         KeyEvent.KEYCODE_BACK -> if (controlsVisible) NativeControlAction.HideControls else NativeControlAction.ExitFullscreen
+        KeyEvent.KEYCODE_DPAD_DOWN -> NativeControlAction.ShowQueue
         KeyEvent.KEYCODE_DPAD_CENTER,
         KeyEvent.KEYCODE_ENTER,
         KeyEvent.KEYCODE_NUMPAD_ENTER,
