@@ -159,6 +159,7 @@ internal fun TuneFlowShellLayout(
     homeSectionOrder: List<HomeSectionId> = HomeSectionOrder.defaultOrder,
 ) {
     val videoSurfacePlayer by videoViewModel.surfacePlayer.collectAsState()
+    val recommendationsState by videoViewModel.recommendations.collectAsState()
     var videoViewportBounds by remember { mutableStateOf<IntRect?>(null) }
     var videoRailViewportBounds by remember { mutableStateOf<IntRect?>(null) }
     var rootSize by remember { mutableStateOf(IntSize.Zero) }
@@ -354,6 +355,11 @@ internal fun TuneFlowShellLayout(
                     queueItems = playbackQueue.items,
                     currentQueueIndex = playbackQueue.currentIndex,
                     onSelectQueueTrack = videoViewModel::playFromIndex,
+                    recommendationsState = recommendationsState,
+                    onShowRecommendations = videoViewModel::showRecommendations,
+                    onDismissRecommendations = videoViewModel::dismissRecommendations,
+                    onSelectRecommendation = videoViewModel::selectRecommendation,
+                    onPick = videoViewModel::pickCurrentVideo,
                 )
             }
         }

@@ -157,6 +157,8 @@ interface NativeVideoBackend {
     val player: NativeVideoPlayer
 
     suspend fun search(query: VideoTrackQuery): List<VideoCandidate>
+
+    suspend fun related(videoId: String): List<VideoCandidate>
 }
 
 private val EMPTY_NATIVE_CONTROLS = MutableStateFlow(NativeVideoControlState())
@@ -258,6 +260,22 @@ val VideoUiState.activeCandidate: VideoCandidate?
             is VideoUiState.Playing -> candidate
             else -> null
         }
+
+sealed interface RecommendationUiState {
+    data object Idle : RecommendationUiState
+
+    data class Loading(val videoId: String) : RecommendationUiState
+
+    data class Ready(
+        val videoId: String,
+        val candidates: List<VideoCandidate>,
+    ) : RecommendationUiState
+
+    data class Error(
+        val videoId: String,
+        val message: String,
+    ) : RecommendationUiState
+}
 
 fun QueueItem.toVideoTrackQuery(
     regionCode: String?,

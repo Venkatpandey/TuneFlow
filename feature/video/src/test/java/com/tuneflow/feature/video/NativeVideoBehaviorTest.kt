@@ -27,24 +27,40 @@ class NativeVideoBehaviorTest {
 
     @Test
     fun dpadBehaviorUsesTwoStageBackAndHiddenSeeking() {
-        assertEquals(NativeControlAction.HideControls, nativeControlAction(KeyEvent.KEYCODE_BACK, true, false))
-        assertEquals(NativeControlAction.ExitFullscreen, nativeControlAction(KeyEvent.KEYCODE_BACK, false, false))
-        assertEquals(NativeControlAction.ShowControls, nativeControlAction(KeyEvent.KEYCODE_DPAD_CENTER, false, false))
-        assertEquals(NativeControlAction.SeekBack, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, false, false))
-        assertEquals(NativeControlAction.SeekForward, nativeControlAction(KeyEvent.KEYCODE_DPAD_RIGHT, false, false))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, true, false))
+        assertEquals(NativeControlAction.HideControls, nativeControlAction(KeyEvent.KEYCODE_BACK, true, false, false))
+        assertEquals(NativeControlAction.ExitFullscreen, nativeControlAction(KeyEvent.KEYCODE_BACK, false, false, false))
+        assertEquals(NativeControlAction.ShowControls, nativeControlAction(KeyEvent.KEYCODE_DPAD_CENTER, false, false, false))
+        assertEquals(NativeControlAction.SeekBack, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, false, false, false))
+        assertEquals(NativeControlAction.SeekForward, nativeControlAction(KeyEvent.KEYCODE_DPAD_RIGHT, false, false, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, true, false, false))
     }
 
     @Test
     fun dpadDownOpensQueueAndUpClosesIt() {
-        assertEquals(NativeControlAction.ShowQueue, nativeControlAction(KeyEvent.KEYCODE_DPAD_DOWN, false, false))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_DOWN, true, true))
-        assertEquals(NativeControlAction.HideQueue, nativeControlAction(KeyEvent.KEYCODE_DPAD_UP, true, true))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_UP, true, false))
-        assertEquals(NativeControlAction.HideQueue, nativeControlAction(KeyEvent.KEYCODE_BACK, true, true))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_CENTER, true, true))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, true, true))
-        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_RIGHT, true, true))
+        assertEquals(NativeControlAction.ShowQueue, nativeControlAction(KeyEvent.KEYCODE_DPAD_DOWN, false, false, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_DOWN, true, true, false))
+        assertEquals(NativeControlAction.HideQueue, nativeControlAction(KeyEvent.KEYCODE_DPAD_UP, true, true, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_UP, true, false, false))
+        assertEquals(NativeControlAction.HideQueue, nativeControlAction(KeyEvent.KEYCODE_BACK, true, true, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_CENTER, true, true, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, true, true, false))
+        assertEquals(NativeControlAction.None, nativeControlAction(KeyEvent.KEYCODE_DPAD_RIGHT, true, true, false))
+    }
+
+    @Test
+    fun recommendationsCloseOnBackAndUp() {
+        assertEquals(
+            NativeControlAction.HideRecommendations,
+            nativeControlAction(KeyEvent.KEYCODE_BACK, true, false, true),
+        )
+        assertEquals(
+            NativeControlAction.HideRecommendations,
+            nativeControlAction(KeyEvent.KEYCODE_DPAD_UP, true, false, true),
+        )
+        assertEquals(
+            NativeControlAction.None,
+            nativeControlAction(KeyEvent.KEYCODE_DPAD_LEFT, true, false, true),
+        )
     }
 
     @Test

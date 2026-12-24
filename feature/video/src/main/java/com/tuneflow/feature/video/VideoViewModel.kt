@@ -36,6 +36,9 @@ class VideoViewModel(
     private val _uiState =
         kotlinx.coroutines.flow.MutableStateFlow<VideoUiState>(VideoUiState.Idle)
     val uiState: kotlinx.coroutines.flow.StateFlow<VideoUiState> = _uiState
+    private val _recommendations =
+        kotlinx.coroutines.flow.MutableStateFlow<RecommendationUiState>(RecommendationUiState.Idle)
+    val recommendations: kotlinx.coroutines.flow.StateFlow<RecommendationUiState> = _recommendations
     private val _surfacePlayer = kotlinx.coroutines.flow.MutableStateFlow(nativeBackend.player)
     val surfacePlayer: kotlinx.coroutines.flow.StateFlow<NativeVideoPlayer> = _surfacePlayer
     private val _videoPreferred = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -70,6 +73,8 @@ class VideoViewModel(
     private var playbackPersistenceAction: PlaybackPersistenceAction = PlaybackPersistenceAction.None
     private var lastCandidates: List<VideoCandidate> = emptyList()
     private var pendingVideoRequest: PendingVideoRequest? = null
+    private var sessionPreferredTrack: PreferredVideoTrack? = null
+    private var recommendationGeneration = 0L
 
     init {
         scope.launch {
@@ -195,6 +200,37 @@ class VideoViewModel(
         )
     }
 
+    fun showRecommendations() {
+        val videoId = activeCandidate?.videoId ?: return
+        loadRecommendations(videoId)
+    }
+
+    fun dismissRecommendations() {
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
+    }
+
+    fun selectRecommendation(candidate: VideoCandidate) {
+        val track = activeSessionPreferredTrack() ?: return
+        startCandidate(
+            candidate = candidate,
+            trackId = track.trackId,
+            boundAudioTrackId = track.trackId,
+            persistenceAction = PlaybackPersistenceAction.None,
+            enableVideoPreferred = false,
+        )
+        loadRecommendations(candidate.videoId)
+    }
+
+    fun pickCurrentVideo() {
+        val candidate = activeCandidate ?: return
+        val track = activeSessionPreferredTrack() ?: return
+        scope.launch {
+            preferredVideoStore.savePreferredVideo(track, candidate)
+        }
+        preferredLookup.publishMapped(track.trackId, candidate)
+    }
+
     private fun startKnownVideoOrSearch(
         trackId: String,
         requestGeneration: Long,
@@ -244,9 +280,11 @@ class VideoViewModel(
         recordedVideoIdForSession = null
         playbackPersistenceAction = persistenceAction
         val session = VideoSessionKey(trackId, generation)
+        val sessionQueueItem =
+            audio.queue.value.items.firstOrNull { it.id == trackId }
+        sessionPreferredTrack = sessionQueueItem?.toPreferredVideoTrack()
         val trackDetails =
-            audio.queue.value.items
-                .firstOrNull { it.id == trackId }
+            sessionQueueItem
                 ?.toVideoTrackDetails()
                 ?: VideoTrackDetails(
                     title = candidate.title,
@@ -457,6 +495,47 @@ class VideoViewModel(
         }
     }
 
+    private fun activeSessionPreferredTrack(): PreferredVideoTrack? =
+        audio.queue.value.currentItem?.toPreferredVideoTrack()
+            ?: sessionPreferredTrack
+
+    private fun loadRecommendations(videoId: String) {
+        recommendationGeneration += 1L
+        val requestGeneration = recommendationGeneration
+        _recommendations.value = RecommendationUiState.Loading(videoId)
+        scope.launch {
+            try {
+                val related =
+                    nativeBackend
+                        .related(videoId)
+                        .filter { it.videoId != videoId }
+                        .distinctBy(VideoCandidate::videoId)
+                        .take(YOUTUBE_RECOMMENDATION_LIMIT)
+                if (recommendationGeneration != requestGeneration) return@launch
+                _recommendations.value =
+                    if (related.isEmpty()) {
+                        RecommendationUiState.Error(videoId, "No related videos available.")
+                    } else {
+                        RecommendationUiState.Ready(videoId, related)
+                    }
+            } catch (_: TimeoutCancellationException) {
+                publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
+            } catch (_: Exception) {
+                publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
+            }
+        }
+    }
+
+    private fun publishRecommendationError(
+        videoId: String,
+        requestGeneration: Long,
+        message: String,
+    ) {
+        if (recommendationGeneration == requestGeneration) {
+            _recommendations.value = RecommendationUiState.Error(videoId, message)
+        }
+    }
+
     private fun onQueuePositionChanged(position: VideoQueuePosition?) {
         if (changingAudioQueue || position == lastHandledQueuePosition) return
         lastHandledQueuePosition = position
@@ -499,8 +578,11 @@ class VideoViewModel(
         automaticVideoSession = false
         recordedVideoIdForSession = null
         playbackPersistenceAction = PlaybackPersistenceAction.None
+        sessionPreferredTrack = null
         lastCandidates = emptyList()
         pendingVideoRequest = null
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
         generation += 1
         _uiState.value = availableIdleState()
     }
@@ -631,6 +713,9 @@ class VideoViewModel(
         automaticVideoSession = false
         recordedVideoIdForSession = null
         playbackPersistenceAction = PlaybackPersistenceAction.None
+        sessionPreferredTrack = null
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
         if (fallbackToAudio) {
             generation += 1
             _uiState.value = availableIdleState()
@@ -929,4 +1014,5 @@ private enum class DisclosureAction {
 }
 
 private const val YOUTUBE_SEARCH_RESULT_LIMIT = 50
+private const val YOUTUBE_RECOMMENDATION_LIMIT = 15
 private const val VIDEO_LOG_TAG = "TuneFlowVideo"

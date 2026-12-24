@@ -46,6 +46,21 @@ private class SmartTubeNativeVideoBackend(context: Context) : NativeVideoBackend
                 viewCount = result.viewCount,
             )
         }
+
+    override suspend fun related(videoId: String): List<VideoCandidate> =
+        searchClient.related(videoId).map { result ->
+            VideoCandidate(
+                videoId = result.videoId,
+                title = result.title,
+                publisher = result.channel,
+                thumbnailUrl = result.thumbnailUrl,
+                durationMs = result.durationMs,
+                musicCategory =
+                    listOf(result.title, result.channel).joinToString(" ").lowercase(Locale.ROOT)
+                        .let { "official" in it || "music" in it || "vevo" in it },
+                viewCount = result.viewCount,
+            )
+        }
 }
 
 private class SmartTubeNativePlayerAdapter(context: Context) : NativeVideoPlayer {

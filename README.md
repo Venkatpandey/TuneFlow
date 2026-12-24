@@ -88,6 +88,7 @@ Local release testing uses a separate `TuneFlow Beta` package, launcher name, an
 - Search with recent queries and live suggestions
 - Use play/pause/previous/next on the Now Playing screen
 - Browse up to 25 ranked YouTube matches for the current song, choose one, and play it full screen
+- Open up to 15 related videos for the playing video, chain through recommendations, and save one as the track's preferred video with Pick
 - Reopen the 5 most recent videos from Home or show the last 100
 - Persist preferred track videos and recent playback through an optional LAN Go/SQLite service
 - Use **Video preferred** in Now Playing to continue a playlist with mapped videos and audio fallback
@@ -129,7 +130,7 @@ That means TuneFlow is designed to request the original stream as served by Navi
 - Session token data stays on-device.
 - Search history is stored locally on the TV for convenience.
 - Preferred-video mappings and recent video playback are sent only to the user-configured LAN service. TuneFlow keeps no persistent local video-history cache.
-- YouTube search sends only current-song metadata. Navidrome credentials, server URL, queue contents, and listening history are not sent to YouTube.
+- YouTube search sends only current-song metadata. Related-video requests send the active video ID. Navidrome credentials, server URL, queue contents, and listening history are not sent to YouTube.
 
 ## Developer Docs
 

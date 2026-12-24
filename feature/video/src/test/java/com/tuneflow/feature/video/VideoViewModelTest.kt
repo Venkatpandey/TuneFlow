@@ -1009,6 +1009,75 @@ class VideoViewModelTest {
             assertTrue(audio.isPlaying.value)
         }
 
+    @Test
+    fun showRecommendationsLoadsRelatedVideosForActiveVideo() =
+        runTest {
+            val audio = VideoViewModelFakeAudio()
+            val nativeBackend = FakeNativeBackend(resultCount = 1)
+            val viewModel = createViewModel(audio, backgroundScope, nativeBackend)
+            runCurrent()
+
+            viewModel.requestVideo()
+            runCurrent()
+            val candidates = (viewModel.uiState.value as VideoUiState.Candidates).candidates
+            viewModel.selectCandidate(candidates.first())
+            runCurrent()
+            viewModel.showRecommendations()
+            runCurrent()
+
+            val state = viewModel.recommendations.value
+            assertTrue(state is RecommendationUiState.Ready)
+            assertEquals(3, (state as RecommendationUiState.Ready).candidates.size)
+            assertEquals(1, nativeBackend.relatedCalls)
+        }
+
+    @Test
+    fun selectRecommendationPlaysNewVideoAndReloadsRecommendationsWithoutSaving() =
+        runTest {
+            val audio = VideoViewModelFakeAudio()
+            val nativeBackend = FakeNativeBackend(resultCount = 1)
+            val store = FakePreferredVideoStore()
+            val viewModel = createViewModel(audio, backgroundScope, nativeBackend, store)
+            runCurrent()
+
+            viewModel.requestVideo()
+            runCurrent()
+            viewModel.selectCandidate((viewModel.uiState.value as VideoUiState.Candidates).candidates.first())
+            viewModel.showRecommendations()
+            runCurrent()
+            val firstRecommendation = (viewModel.recommendations.value as RecommendationUiState.Ready).candidates.first()
+
+            viewModel.selectRecommendation(firstRecommendation)
+            runCurrent()
+
+            val playing = viewModel.uiState.value as VideoUiState.Loading
+            assertEquals(firstRecommendation.videoId, playing.candidate.videoId)
+            assertTrue(viewModel.recommendations.value is RecommendationUiState.Ready)
+            assertEquals(1, store.savedMappings.size)
+            assertEquals(2, nativeBackend.relatedCalls)
+        }
+
+    @Test
+    fun pickCurrentVideoSavesMappingWithoutChangingPlayback() =
+        runTest {
+            val audio = VideoViewModelFakeAudio()
+            val store = FakePreferredVideoStore()
+            val viewModel = createViewModel(audio, backgroundScope, preferredVideoStore = store)
+            runCurrent()
+
+            viewModel.requestVideo()
+            runCurrent()
+            viewModel.selectCandidate((viewModel.uiState.value as VideoUiState.Candidates).candidates.first())
+            runCurrent()
+
+            viewModel.pickCurrentVideo()
+            runCurrent()
+
+            assertEquals(2, store.savedMappings.size)
+            assertEquals("0", store.savedMappings.last().second)
+            assertTrue(viewModel.uiState.value is VideoUiState.Loading)
+        }
+
     private fun createViewModel(
         audio: VideoViewModelFakeAudio,
         scope: CoroutineScope,
@@ -1035,6 +1104,7 @@ private class FakeNativeBackend(
 ) : NativeVideoBackend {
     var cancelled = false
     var searchCalls = 0
+    var relatedCalls = 0
 
     override suspend fun search(query: VideoTrackQuery): List<VideoCandidate> {
         searchCalls += 1
@@ -1047,6 +1117,20 @@ private class FakeNativeBackend(
         return List(excludedResultCount) { index ->
             nativeCandidate("excluded-$index", query).copy(title = "${query.artist} ${query.title} cover")
         } + List(resultCount) { index -> nativeCandidate(index.toString(), query) }
+    }
+
+    override suspend fun related(videoId: String): List<VideoCandidate> {
+        relatedCalls += 1
+        return List(3) { index ->
+            VideoCandidate(
+                videoId = "related-$videoId-$index",
+                title = "Related video $index",
+                publisher = "Related publisher",
+                thumbnailUrl = null,
+                durationMs = 120_000L,
+                musicCategory = false,
+            )
+        }
     }
 
     private fun nativeCandidate(

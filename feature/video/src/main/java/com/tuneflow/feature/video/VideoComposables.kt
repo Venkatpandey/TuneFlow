@@ -95,6 +95,11 @@ fun NativeVideoPlayerSurface(
     queueItems: List<QueueItem> = emptyList(),
     currentQueueIndex: Int = 0,
     onSelectQueueTrack: (Int) -> Unit = {},
+    recommendationsState: RecommendationUiState = RecommendationUiState.Idle,
+    onShowRecommendations: () -> Unit = {},
+    onDismissRecommendations: () -> Unit = {},
+    onSelectRecommendation: (VideoCandidate) -> Unit = {},
+    onPick: () -> Unit = {},
 ) {
     val view = remember(player, host) { player.createSurfaceView(host.context) }
     val colorScheme = MaterialTheme.colorScheme
@@ -113,6 +118,11 @@ fun NativeVideoPlayerSurface(
             motion,
             queueItems,
             currentQueueIndex,
+            recommendationsState,
+            onShowRecommendations,
+            onDismissRecommendations,
+            onSelectRecommendation,
+            onPick,
         ) {
             if (requestFocus) {
                 ComposeView(host.context).apply {
@@ -133,6 +143,11 @@ fun NativeVideoPlayerSurface(
                                     queueItems = queueItems,
                                     currentQueueIndex = currentQueueIndex,
                                     onSelectQueueTrack = onSelectQueueTrack,
+                                    recommendationsState = recommendationsState,
+                                    onShowRecommendations = onShowRecommendations,
+                                    onDismissRecommendations = onDismissRecommendations,
+                                    onSelectRecommendation = onSelectRecommendation,
+                                    onPick = onPick,
                                 )
                             }
                         }
@@ -243,11 +258,17 @@ private fun NativeVideoControlsOverlay(
     queueItems: List<QueueItem>,
     currentQueueIndex: Int,
     onSelectQueueTrack: (Int) -> Unit,
+    recommendationsState: RecommendationUiState,
+    onShowRecommendations: () -> Unit,
+    onDismissRecommendations: () -> Unit,
+    onSelectRecommendation: (VideoCandidate) -> Unit,
+    onPick: () -> Unit,
 ) {
     val playerState by player.state.collectAsState()
     val controls by player.nativeControls.collectAsState()
     var controlsVisible by remember { mutableStateOf(true) }
     var queueVisible by remember { mutableStateOf(false) }
+    var recommendationsVisible by remember { mutableStateOf(false) }
     var activityToken by remember { mutableStateOf(0L) }
     var qualityMenuVisible by remember { mutableStateOf(false) }
     var captionMenuVisible by remember { mutableStateOf(false) }
@@ -257,8 +278,8 @@ private fun NativeVideoControlsOverlay(
     val durationMs = playerState.durationMsForControls()
     val loading = shouldShowNativeVideoLoading(playerState)
 
-    LaunchedEffect(activityToken, controlsVisible, queueVisible) {
-        if (controlsVisible && !queueVisible) {
+    LaunchedEffect(activityToken, controlsVisible, queueVisible, recommendationsVisible) {
+        if (controlsVisible && !queueVisible && !recommendationsVisible) {
             delay(NATIVE_CONTROLS_HIDE_DELAY_MS)
             controlsVisible = false
             qualityMenuVisible = false
@@ -282,7 +303,12 @@ private fun NativeVideoControlsOverlay(
         }
     }
     BackHandler {
-        if (queueVisible) {
+        if (recommendationsVisible) {
+            recommendationsVisible = false
+            onDismissRecommendations()
+            qualityMenuVisible = false
+            captionMenuVisible = false
+        } else if (queueVisible) {
             queueVisible = false
             qualityMenuVisible = false
             captionMenuVisible = false
@@ -303,7 +329,7 @@ private fun NativeVideoControlsOverlay(
                 .focusable()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (nativeControlAction(event.nativeKeyEvent.keyCode, controlsVisible, queueVisible)) {
+                    when (nativeControlAction(event.nativeKeyEvent.keyCode, controlsVisible, queueVisible, recommendationsVisible)) {
                         NativeControlAction.ShowControls -> {
                             controlsVisible = true
                             activityToken += 1
@@ -312,6 +338,8 @@ private fun NativeVideoControlsOverlay(
                         NativeControlAction.ShowQueue -> {
                             if (queueItems.size > 1) {
                                 queueVisible = true
+                                recommendationsVisible = false
+                                onDismissRecommendations()
                                 controlsVisible = true
                                 activityToken += 1
                             }
@@ -324,8 +352,18 @@ private fun NativeVideoControlsOverlay(
                             activityToken += 1
                             true
                         }
+                        NativeControlAction.HideRecommendations -> {
+                            recommendationsVisible = false
+                            onDismissRecommendations()
+                            qualityMenuVisible = false
+                            captionMenuVisible = false
+                            activityToken += 1
+                            true
+                        }
                         NativeControlAction.HideControls -> {
                             controlsVisible = false
+                            recommendationsVisible = false
+                            onDismissRecommendations()
                             qualityMenuVisible = false
                             captionMenuVisible = false
                             true
@@ -391,6 +429,15 @@ private fun NativeVideoControlsOverlay(
                             queueVisible = false
                             activityToken += 1
                             onSelectQueueTrack(index)
+                        },
+                    )
+                }
+                if (recommendationsVisible) {
+                    VideoRecommendationRail(
+                        state = recommendationsState,
+                        onSelect = { candidate ->
+                            onSelectRecommendation(candidate)
+                            activityToken += 1
                         },
                     )
                 }
@@ -479,11 +526,38 @@ private fun NativeVideoControlsOverlay(
                     }
                     Box(modifier = Modifier.weight(1f))
                     VideoTextButton(
+                        label = "Related",
+                        enabled = true,
+                        accent = recommendationsVisible,
+                        onClick = {
+                            if (recommendationsVisible) {
+                                recommendationsVisible = false
+                                onDismissRecommendations()
+                            } else {
+                                recommendationsVisible = true
+                                queueVisible = false
+                                onShowRecommendations()
+                            }
+                            activityToken += 1
+                        },
+                        modifier = Modifier.width(120.dp).height(46.dp),
+                    )
+                    VideoTextButton(
                         label = "Choose video",
                         enabled = true,
                         accent = false,
                         onClick = onChooseAnother,
                         modifier = Modifier.width(146.dp).height(46.dp),
+                    )
+                    VideoTextButton(
+                        label = "Pick",
+                        enabled = true,
+                        accent = false,
+                        onClick = {
+                            onPick()
+                            activityToken += 1
+                        },
+                        modifier = Modifier.width(96.dp).height(46.dp),
                     )
                     VideoControlIconButton(
                         iconResId = R.drawable.smarttube_ic_fullscreen_exit,
@@ -689,10 +763,161 @@ private fun VideoQueueCard(
     }
 }
 
+@Composable
+private fun VideoRecommendationRail(
+    state: RecommendationUiState,
+    onSelect: (VideoCandidate) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (state) {
+        RecommendationUiState.Idle -> Unit
+        is RecommendationUiState.Loading ->
+            RecommendationStatusRow(
+                text = "Loading related videos…",
+                showProgress = true,
+                modifier = modifier,
+            )
+        is RecommendationUiState.Error ->
+            RecommendationStatusRow(
+                text = state.message,
+                showProgress = false,
+                modifier = modifier,
+            )
+        is RecommendationUiState.Ready -> {
+            val listState = rememberLazyListState()
+            val firstCandidateFocusRequester = remember { FocusRequester() }
+            LaunchedEffect(state.videoId) {
+                if (state.candidates.isNotEmpty()) {
+                    listState.scrollToItem(0)
+                    withFrameNanos { }
+                    firstCandidateFocusRequester.requestFocus()
+                }
+            }
+            Column(
+                modifier = modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "Related videos",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                )
+                LazyRow(
+                    state = listState,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    itemsIndexed(
+                        state.candidates,
+                        key = { _, candidate -> candidate.videoId },
+                    ) { index, candidate ->
+                        VideoRecommendationCard(
+                            candidate = candidate,
+                            focusRequester =
+                                firstCandidateFocusRequester.takeIf { index == 0 },
+                            onClick = { onSelect(candidate) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecommendationStatusRow(
+    text: String,
+    showProgress: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(Color.Black.copy(alpha = 0.42f))
+                .padding(horizontal = 18.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (showProgress) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(26.dp),
+                color = Color.White,
+                trackColor = Color.White.copy(alpha = 0.18f),
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.9f),
+        )
+    }
+}
+
+@Composable
+private fun VideoRecommendationCard(
+    candidate: VideoCandidate,
+    focusRequester: FocusRequester?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    TuneFlowActionSurface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.medium,
+        modifier =
+            modifier
+                .width(220.dp)
+                .height(132.dp)
+                .then(focusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .semantics {
+                    contentDescription =
+                        "Video: ${candidate.title} by ${candidate.publisher}, duration ${formatVideoDuration(candidate.durationMs)}"
+                },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(78.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+            ) {
+                AsyncImage(
+                    model = candidate.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Text(
+                text = candidate.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = candidate.publisher,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 internal enum class NativeControlAction {
     ShowControls,
     ShowQueue,
     HideQueue,
+    HideRecommendations,
     HideControls,
     ExitFullscreen,
     SeekBack,
@@ -704,8 +929,11 @@ internal fun nativeControlAction(
     keyCode: Int,
     controlsVisible: Boolean,
     queueVisible: Boolean,
+    recommendationsVisible: Boolean,
 ): NativeControlAction =
-    if (queueVisible) {
+    if (recommendationsVisible) {
+        nativeControlActionForRecommendations(keyCode)
+    } else if (queueVisible) {
         nativeControlActionForQueue(keyCode)
     } else {
         nativeControlActionWithoutQueue(keyCode, controlsVisible)
@@ -716,6 +944,14 @@ private fun nativeControlActionForQueue(keyCode: Int): NativeControlAction =
         KeyEvent.KEYCODE_BACK,
         KeyEvent.KEYCODE_DPAD_UP,
         -> NativeControlAction.HideQueue
+        else -> NativeControlAction.None
+    }
+
+private fun nativeControlActionForRecommendations(keyCode: Int): NativeControlAction =
+    when (keyCode) {
+        KeyEvent.KEYCODE_BACK,
+        KeyEvent.KEYCODE_DPAD_UP,
+        -> NativeControlAction.HideRecommendations
         else -> NativeControlAction.None
     }
 
@@ -949,6 +1185,105 @@ fun VideoCandidatePicker(
     }
 }
 
+@Composable
+fun VideoRecommendationPicker(
+    state: RecommendationUiState,
+    onSelect: (VideoCandidate) -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier =
+            modifier
+                .width(360.dp)
+                .fillMaxHeight()
+                .clip(MaterialTheme.shapes.large)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f), MaterialTheme.shapes.large)
+                .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "Related videos",
+            style = MaterialTheme.typography.headlineSmall,
+            color = Color.White,
+        )
+        when (state) {
+            RecommendationUiState.Idle ->
+                Text(
+                    text = "Open related videos to see suggestions.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            is RecommendationUiState.Loading -> {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = "Loading related videos…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            is RecommendationUiState.Error -> {
+                Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                VideoTextButton(
+                    label = "Retry",
+                    enabled = true,
+                    accent = false,
+                    onClick = onRetry,
+                    modifier = Modifier.width(100.dp).height(40.dp),
+                )
+            }
+            is RecommendationUiState.Ready -> {
+                val firstCandidateFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(state.videoId) {
+                    if (state.candidates.isNotEmpty()) {
+                        firstCandidateFocusRequester.requestFocus()
+                    }
+                }
+                Text(
+                    text = "${state.candidates.size} videos. Select one to play.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    itemsIndexed(
+                        state.candidates,
+                        key = { _, candidate -> candidate.videoId },
+                    ) { index, candidate ->
+                        VideoCandidateRow(
+                            candidate = candidate,
+                            onClick = { onSelect(candidate) },
+                            modifier =
+                                if (index == 0) {
+                                    Modifier.focusRequester(firstCandidateFocusRequester)
+                                } else {
+                                    Modifier
+                                },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 private const val VIDEO_CANDIDATE_SKELETON_COUNT = 5
 
 @Composable
@@ -1099,7 +1434,7 @@ private fun VideoCandidateRow(
 }
 
 @Composable
-private fun VideoTextButton(
+fun VideoTextButton(
     label: String,
     enabled: Boolean,
     accent: Boolean,

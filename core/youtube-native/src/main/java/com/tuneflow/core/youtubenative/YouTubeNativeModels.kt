@@ -20,6 +20,8 @@ interface YouTubeNativeSearchClient {
         artist: String,
         title: String,
     ): List<YouTubeNativeSearchResult>
+
+    suspend fun related(videoId: String): List<YouTubeNativeSearchResult>
 }
 
 sealed interface YouTubeQuality {
