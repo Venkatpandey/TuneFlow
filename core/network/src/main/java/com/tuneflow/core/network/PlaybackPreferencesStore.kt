@@ -21,10 +21,23 @@ enum class ScreenScaleOption(val percent: Int, val factor: Float) {
     }
 }
 
+enum class CrossfadePreference(val durationMs: Int) {
+    Off(0),
+    Short(2_000),
+    Medium(4_000),
+    Long(8_000),
+    ;
+
+    companion object {
+        fun fromDurationMs(durationMs: Int): CrossfadePreference = entries.firstOrNull { it.durationMs == durationMs } ?: Off
+    }
+}
+
 class PlaybackPreferencesStore(private val context: Context) {
     private object Keys {
         val preferDirectWithFallback = booleanPreferencesKey("prefer_direct_with_fallback")
         val screenScalePercent = intPreferencesKey("screen_scale_percent")
+        val crossfadeDurationMs = intPreferencesKey("crossfade_duration_ms")
     }
 
     val preferDirectWithFallbackFlow: Flow<Boolean> =
@@ -41,6 +54,11 @@ class PlaybackPreferencesStore(private val context: Context) {
             )
         }
 
+    val crossfadePreferenceFlow: Flow<CrossfadePreference> =
+        context.playbackPreferencesDataStore.data.map { preferences ->
+            CrossfadePreference.fromDurationMs(preferences[Keys.crossfadeDurationMs] ?: 0)
+        }
+
     suspend fun setPreferDirectWithFallback(enabled: Boolean) {
         context.playbackPreferencesDataStore.edit { preferences ->
             preferences[Keys.preferDirectWithFallback] = enabled
@@ -50,6 +68,12 @@ class PlaybackPreferencesStore(private val context: Context) {
     suspend fun setScreenScale(option: ScreenScaleOption) {
         context.playbackPreferencesDataStore.edit { preferences ->
             preferences[Keys.screenScalePercent] = option.percent
+        }
+    }
+
+    suspend fun setCrossfadeDurationMs(durationMs: Int) {
+        context.playbackPreferencesDataStore.edit { preferences ->
+            preferences[Keys.crossfadeDurationMs] = durationMs
         }
     }
 }

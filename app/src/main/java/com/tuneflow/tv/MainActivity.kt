@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tuneflow.core.design.TuneFlowThemes
 import com.tuneflow.core.network.AccessibilityPreferencesStore
 import com.tuneflow.core.network.AppUpdateRepositoryFactory
+import com.tuneflow.core.network.CrossfadePreference
 import com.tuneflow.core.network.DataStoreSessionProvider
 import com.tuneflow.core.network.HomeLayoutPreferencesStore
 import com.tuneflow.core.network.HomeSectionId
@@ -806,8 +807,16 @@ private fun TuneFlowShell(
     ObserveVideoLifecycle(videoViewModel)
     val session by sessionStore.sessionFlow.collectAsStateWithLifecycle(initialValue = null)
     val preferDirectWithFallback by playbackPreferencesStore.preferDirectWithFallbackFlow.collectAsStateWithLifecycle(initialValue = false)
+    val crossfadePreference by
+        playbackPreferencesStore.crossfadePreferenceFlow.collectAsStateWithLifecycle(
+            initialValue = CrossfadePreference.Off,
+        )
     var playbackPositionMs by remember { mutableLongStateOf(0L) }
     var navClockText by remember { mutableStateOf(currentTime24h()) }
+
+    LaunchedEffect(crossfadePreference) {
+        playerManager.setCrossfadeDurationMs(crossfadePreference.durationMs)
+    }
 
     LaunchedEffect(session?.serverUrl, session?.username) {
         favoriteStore.synchronizeSession(session)
@@ -935,6 +944,14 @@ private fun TuneFlowShell(
         }
     }
 
+    fun cycleCrossfade() {
+        scope.launch {
+            val options = CrossfadePreference.entries
+            val next = options[(crossfadePreference.ordinal + 1) % options.size]
+            playbackPreferencesStore.setCrossfadeDurationMs(next.durationMs)
+        }
+    }
+
     fun requestAppExit() {
         val now = System.currentTimeMillis()
         val confirmed = shellState.showExitPrompt && now - shellState.lastExitPromptAt <= EXIT_CONFIRM_TIMEOUT_MS
@@ -1023,10 +1040,18 @@ private fun TuneFlowShell(
         preselectedPlaylistId = shellState.preselectedPlaylistId,
         focusRestoreTarget = shellState.pendingFocusRestore,
         streamModeLabel = if (preferDirectWithFallback) "FLAC" else "MP3",
+        crossfadeLabel =
+            when (crossfadePreference) {
+                CrossfadePreference.Off -> "Off"
+                CrossfadePreference.Short -> "2 seconds"
+                CrossfadePreference.Medium -> "4 seconds"
+                CrossfadePreference.Long -> "8 seconds"
+            },
         autoFocusNowPlayingTransport = shellState.autoFocusNowPlayingTransport,
         onSectionSelected = navigationActions::openSection,
         onNowPlaying = navigationActions::openNowPlaying,
         onCycleStreamMode = ::cycleStreamMode,
+        onCycleCrossfade = ::cycleCrossfade,
         onNowPlayingAutoFocusConsumed = { updateShellState { it.consumeNowPlayingTransportFocus() } },
         onFocusRestoreConsumed = { updateShellState { it.consumeFocusRestore() } },
         onOpenAlbum = navigationActions::openAlbum,
