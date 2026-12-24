@@ -312,6 +312,23 @@ class VideoRankingTest {
         assertTrue(ranked.first().score > ranked.last().score)
     }
 
+    @Test
+    fun relatedRankingPrefersArtistAndAlbumMatchesAndDropsUnrelated() {
+        val track = VideoTrackDetails("Enjoy the Silence", "Depeche Mode", "Violator")
+        val ranked =
+            rankRelatedVideos(
+                track,
+                listOf(
+                    candidate("unrelated", "Some Popular Song", "Random Channel", 200_000L, viewCount = 999_999L),
+                    candidate("cover", "Enjoy the Silence cover", "Bedroom Music", 250_000L),
+                    candidate("artist", "Depeche Mode - Enjoy the Silence", "Depeche Mode", 250_000L),
+                    candidate("album", "Enjoy the Silence (Violator)", "Depeche Mode", 250_000L),
+                ),
+            )
+
+        assertEquals(listOf("album", "artist", "cover"), ranked.map(VideoCandidate::videoId))
+    }
+
     private fun candidate(
         id: String,
         title: String,

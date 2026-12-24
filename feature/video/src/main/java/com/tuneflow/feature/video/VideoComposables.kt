@@ -500,6 +500,11 @@ private fun NativeVideoControlsOverlay(
                             activityToken += 1
                         },
                     )
+                    VideoControlIconButton(
+                        iconResId = R.drawable.smarttube_ic_stop,
+                        contentDescription = "Stop video",
+                        onClick = onStop,
+                    )
                     if (controls.qualities.isNotEmpty()) {
                         VideoTextButton(
                             label =
@@ -583,11 +588,6 @@ private fun NativeVideoControlsOverlay(
                         iconResId = R.drawable.smarttube_ic_fullscreen_exit,
                         contentDescription = "Exit full screen",
                         onClick = onExitFullscreen,
-                    )
-                    VideoControlIconButton(
-                        iconResId = R.drawable.smarttube_ic_stop,
-                        contentDescription = "Stop video",
-                        onClick = onStop,
                     )
                 }
                 if (qualityMenuVisible) {

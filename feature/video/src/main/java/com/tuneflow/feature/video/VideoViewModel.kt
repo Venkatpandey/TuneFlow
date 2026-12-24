@@ -519,13 +519,20 @@ class VideoViewModel(
                         .related(videoId)
                         .filter { it.videoId != videoId }
                         .distinctBy(VideoCandidate::videoId)
-                        .take(YOUTUBE_RECOMMENDATION_LIMIT)
+                val trackDetails = _uiState.value.activeTrackDetails
+                val ranked =
+                    if (trackDetails != null) {
+                        rankRelatedVideos(trackDetails, related)
+                    } else {
+                        related
+                    }
+                val limited = ranked.take(YOUTUBE_RECOMMENDATION_LIMIT)
                 if (recommendationGeneration != requestGeneration) return@launch
                 _recommendations.value =
-                    if (related.isEmpty()) {
+                    if (limited.isEmpty()) {
                         RecommendationUiState.Error(videoId, "No related videos available.")
                     } else {
-                        RecommendationUiState.Ready(videoId, related)
+                        RecommendationUiState.Ready(videoId, limited)
                     }
             } catch (_: TimeoutCancellationException) {
                 publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
