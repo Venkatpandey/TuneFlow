@@ -78,6 +78,7 @@ import com.tuneflow.core.network.TrackFavoriteStore
 import com.tuneflow.feature.video.VideoCandidateLoadingPanel
 import com.tuneflow.feature.video.VideoCandidatePicker
 import com.tuneflow.feature.video.VideoDisclosureOverlay
+import com.tuneflow.feature.video.VideoRecommendationPicker
 import com.tuneflow.feature.video.VideoUiState
 import com.tuneflow.feature.video.VideoViewModel
 import com.tuneflow.feature.video.hasVisiblePlayer
@@ -103,6 +104,7 @@ fun NowPlayingScreen(
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val videoState by videoViewModel.uiState.collectAsStateWithLifecycle()
     val videoPreferred by videoViewModel.videoPreferred.collectAsStateWithLifecycle()
+    val recommendationsState by videoViewModel.recommendations.collectAsStateWithLifecycle()
     val favoriteStates by favoriteStore.states.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val item = state.queue.currentItem
@@ -153,6 +155,12 @@ fun NowPlayingScreen(
             activePanel = NowPlayingPanel.VideoCandidates
         } else if (activePanel == NowPlayingPanel.VideoCandidates) {
             activePanel = NowPlayingPanel.None
+        }
+    }
+    LaunchedEffect(videoState) {
+        if (activePanel == NowPlayingPanel.VideoRecommendations && !videoState.hasVisiblePlayer) {
+            activePanel = NowPlayingPanel.None
+            videoViewModel.dismissRecommendations()
         }
     }
 
@@ -253,6 +261,11 @@ fun NowPlayingScreen(
                 },
                 onEnterFullscreen = videoViewModel::enterFullscreen,
                 onStopVideo = videoViewModel::stopVideo,
+                onShowRecommendations = {
+                    activePanel = NowPlayingPanel.VideoRecommendations
+                    videoViewModel.showRecommendations()
+                    clearRequestedFocus()
+                },
                 onVideoViewportBoundsChanged = onVideoViewportBoundsChanged,
                 onCyclePlaybackMode = viewModel::cyclePlaybackMode,
                 onRetry = viewModel::retry,
@@ -340,6 +353,12 @@ fun NowPlayingScreen(
                                 )
                             else -> Unit
                         }
+                    NowPlayingPanel.VideoRecommendations ->
+                        VideoRecommendationPicker(
+                            state = recommendationsState,
+                            onSelect = videoViewModel::selectRecommendation,
+                            onRetry = videoViewModel::showRecommendations,
+                        )
                     NowPlayingPanel.None -> Unit
                 }
             }
@@ -451,6 +470,7 @@ internal enum class NowPlayingPanel {
     TrackList,
     Lyrics,
     VideoCandidates,
+    VideoRecommendations,
 }
 
 internal fun toggleNowPlayingPanel(
@@ -475,6 +495,7 @@ internal fun resolvePanelFocusTarget(
         NowPlayingPanel.TrackList -> PanelFocusTarget.QueueButton
         NowPlayingPanel.Lyrics -> if (lyricsAvailable) PanelFocusTarget.LyricsButton else PanelFocusTarget.None
         NowPlayingPanel.VideoCandidates -> PanelFocusTarget.VideoButton
+        NowPlayingPanel.VideoRecommendations -> PanelFocusTarget.VideoButton
         NowPlayingPanel.None -> PanelFocusTarget.None
     }
 

@@ -131,6 +131,7 @@ internal fun NowPlayingPrimaryColumn(
     onToggleFavorite: () -> Unit,
     onEnterFullscreen: () -> Unit,
     onStopVideo: () -> Unit,
+    onShowRecommendations: () -> Unit,
     onVideoViewportBoundsChanged: (IntRect?) -> Unit,
     onCyclePlaybackMode: () -> Unit,
     onRetry: () -> Unit,
@@ -232,6 +233,7 @@ internal fun NowPlayingPrimaryColumn(
             onNext = onNext,
             onEnterFullscreen = onEnterFullscreen,
             onStopVideo = onStopVideo,
+            onShowRecommendations = onShowRecommendations,
             compact = compactTransport,
             autoFocusTransport = autoFocusTransport,
             onAutoFocusConsumed = onAutoFocusConsumed,
@@ -689,6 +691,7 @@ internal fun TransportControls(
     onNext: () -> Unit,
     onEnterFullscreen: () -> Unit,
     onStopVideo: () -> Unit,
+    onShowRecommendations: () -> Unit,
     compact: Boolean,
     autoFocusTransport: Boolean,
     onAutoFocusConsumed: () -> Unit,
@@ -719,6 +722,11 @@ internal fun TransportControls(
             onClick = onNext,
         )
         if (videoActive) {
+            VideoControlIconButton(
+                iconResId = VideoR.drawable.smarttube_ic_related,
+                contentDescription = "Related videos",
+                onClick = onShowRecommendations,
+            )
             VideoControlIconButton(
                 iconResId = VideoR.drawable.smarttube_ic_fullscreen,
                 contentDescription = "Full screen",

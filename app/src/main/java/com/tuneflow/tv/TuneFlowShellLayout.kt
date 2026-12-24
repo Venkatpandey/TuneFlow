@@ -342,6 +342,7 @@ internal fun TuneFlowShellLayout(
                 NativeVideoPlayerSurface(
                     player = videoSurfacePlayer,
                     trackDetails = requireNotNull(videoState.activeTrackDetails),
+                    trackId = requireNotNull(videoState.trackId),
                     host = videoOverlayHost,
                     bounds = playerBounds,
                     requestFocus = videoState.isFullscreen,
@@ -354,6 +355,13 @@ internal fun TuneFlowShellLayout(
                     queueItems = playbackQueue.items,
                     currentQueueIndex = playbackQueue.currentIndex,
                     onSelectQueueTrack = videoViewModel::playFromIndex,
+                    recommendationsState = videoViewModel.recommendations,
+                    preferredVideoState = videoViewModel.preferredVideoState,
+                    onShowRecommendations = videoViewModel::showRecommendations,
+                    onDismissRecommendations = videoViewModel::dismissRecommendations,
+                    onSelectRecommendation = videoViewModel::selectRecommendation,
+                    onPick = videoViewModel::pickCurrentVideo,
+                    onDeleteMapping = videoViewModel::unpickCurrentVideo,
                 )
             }
         }

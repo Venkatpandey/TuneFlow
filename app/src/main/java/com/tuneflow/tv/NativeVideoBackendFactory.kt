@@ -41,8 +41,25 @@ private class SmartTubeNativeVideoBackend(context: Context) : NativeVideoBackend
                 thumbnailUrl = result.thumbnailUrl,
                 durationMs = result.durationMs,
                 musicCategory =
-                    listOf(result.title, result.channel).joinToString(" ").lowercase(Locale.ROOT)
-                        .let { "official" in it || "music" in it || "vevo" in it },
+                    result.isMusic ||
+                        listOf(result.title, result.channel).joinToString(" ").lowercase(Locale.ROOT)
+                            .let { "official" in it || "music" in it || "vevo" in it },
+                viewCount = result.viewCount,
+            )
+        }
+
+    override suspend fun related(videoId: String): List<VideoCandidate> =
+        searchClient.related(videoId).map { result ->
+            VideoCandidate(
+                videoId = result.videoId,
+                title = result.title,
+                publisher = result.channel,
+                thumbnailUrl = result.thumbnailUrl,
+                durationMs = result.durationMs,
+                musicCategory =
+                    result.isMusic ||
+                        listOf(result.title, result.channel).joinToString(" ").lowercase(Locale.ROOT)
+                            .let { "official" in it || "music" in it || "vevo" in it },
                 viewCount = result.viewCount,
             )
         }

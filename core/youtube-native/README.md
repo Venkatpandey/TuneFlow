@@ -57,8 +57,8 @@ Copy the resulting AARs into `libs/` using the filenames below. Expected SHA-256
 
 ## Scope and policy
 
-Included: video-only Innertube search, candidate metadata, signature/PO-token resolution supplied by the pinned resolver, DASH, SABR, HLS/direct fallback, native aspect-fit surface, hardware-aware quality selection, captions, and player state/errors.
+Included: video-only Innertube search, related-video metadata for an active video, candidate metadata, signature/PO-token resolution supplied by the pinned resolver, DASH, SABR, HLS/direct fallback, native aspect-fit surface, hardware-aware quality selection, captions, and player state/errors.
 
-Excluded: accounts, sign-in, browse UI, subscriptions, suggestions, playlists, SponsorBlock, downloads, caching, background playback, updates, analytics, and Leanback UI. TuneFlow uses a small attributed subset of the pinned ExoPlayer vector control icons in its native overlay. This integration does not block, remove, rewrite, or manipulate advertisements.
+Excluded: accounts, sign-in, browse UI, subscriptions, general browse suggestions, playlists, SponsorBlock, downloads, caching, background playback, updates, analytics, and Leanback UI. TuneFlow uses a small attributed subset of the pinned ExoPlayer vector control icons in its native overlay. This integration does not block, remove, rewrite, or manipulate advertisements.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for license notes.

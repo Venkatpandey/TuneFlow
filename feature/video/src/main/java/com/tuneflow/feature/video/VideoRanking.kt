@@ -265,6 +265,68 @@ internal fun filterUnwantedVideoCandidates(
     }
 }
 
+private const val RELATED_ARTIST_WEIGHT = 3
+private const val RELATED_TITLE_WEIGHT = 2
+private const val RELATED_ALBUM_WEIGHT = 1
+
+internal fun rankRelatedVideos(
+    track: VideoTrackDetails,
+    candidates: List<VideoCandidate>,
+): List<VideoCandidate> {
+    val trackTitle = normalizeTrackTitleForMatching(track.title)
+    val artistAliases = videoArtistAliases(track.artist)
+    val album = normalizeVideoText(track.album)
+    val scored =
+        candidates
+            .map { candidate ->
+                candidate to
+                    relatedRelevance(
+                        candidate = candidate,
+                        trackTitle = trackTitle,
+                        artistAliases = artistAliases,
+                        album = album,
+                    )
+            }
+            .sortedWith(
+                compareByDescending<Pair<VideoCandidate, Int>> { it.second }
+                    .thenByDescending { it.first.viewCount }
+                    .thenBy { it.first.videoId },
+            )
+    return scored.map(Pair<VideoCandidate, Int>::first)
+}
+
+private fun relatedRelevance(
+    candidate: VideoCandidate,
+    trackTitle: String,
+    artistAliases: List<String>,
+    album: String,
+): Int {
+    val candidateTitle = normalizeVideoText(candidate.title)
+    val candidatePublisher = normalizeVideoText(candidate.publisher)
+    var score = 0
+    val matchesArtist =
+        artistAliases.any { alias ->
+            candidateTitle.containsPhrase(alias) || candidatePublisher.containsPhrase(alias)
+        }
+    if (matchesArtist) score += RELATED_ARTIST_WEIGHT
+    if (trackTitle.isNotBlank() && sharedTokenCount(trackTitle, candidateTitle) > 0) {
+        score += RELATED_TITLE_WEIGHT
+    }
+    if (album.isNotBlank() && candidateTitle.containsPhrase(album)) {
+        score += RELATED_ALBUM_WEIGHT
+    }
+    return score
+}
+
+private fun sharedTokenCount(
+    first: String,
+    second: String,
+): Int {
+    val firstTokens = first.split(' ').filter(String::isNotBlank).toSet()
+    val secondTokens = second.split(' ').filter(String::isNotBlank).toSet()
+    return firstTokens.intersect(secondTokens).size
+}
+
 private fun String.containsPhrase(phrase: String): Boolean = " $this ".contains(" $phrase ")
 
 private val HARD_EXCLUDED_TERMS = setOf("karaoke", "reaction", "cover", "shorts")

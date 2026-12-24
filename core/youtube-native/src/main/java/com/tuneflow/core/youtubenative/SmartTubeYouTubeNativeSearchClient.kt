@@ -35,6 +35,19 @@ class SmartTubeYouTubeNativeSearchClient(
                 groups.flatMap { it.mediaItems.orEmpty() },
             )
         }
+
+    override suspend fun related(videoId: String): List<YouTubeNativeSearchResult> =
+        withContext(Dispatchers.IO) {
+            val metadata =
+                YouTubeServiceManager.instance()
+                    .mediaItemService
+                    .getMetadata(videoId)
+            metadata.suggestions
+                .orEmpty()
+                .flatMap { it.mediaItems.orEmpty() }
+                .let(::mapSmartTubeSearchItems)
+                .filterNot { it.videoId == videoId }
+        }
 }
 
 internal fun collectSmartTubeSearchGroups(
@@ -124,6 +137,7 @@ private fun mapSmartTubeItem(item: MediaItem): YouTubeNativeSearchResult? {
         durationMs = item.durationMs,
         isLive = item.isLive,
         isShort = item.isShorts,
+        isMusic = item.type == MediaItem.TYPE_MUSIC,
     )
 }
 
@@ -137,6 +151,7 @@ internal fun mapSmartTubeFields(
     durationMs: Long,
     isLive: Boolean,
     isShort: Boolean,
+    isMusic: Boolean = false,
 ): YouTubeNativeSearchResult? {
     val mappedVideoId = videoId?.takeIf(String::isNotBlank) ?: return null
     val mappedTitle = title?.takeIf(String::isNotBlank) ?: return null
@@ -158,6 +173,7 @@ internal fun mapSmartTubeFields(
         viewCount = viewCount,
         isLive = isLive,
         isShort = isShort,
+        isMusic = isMusic,
     )
 }
 

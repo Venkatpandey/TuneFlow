@@ -7,6 +7,7 @@ import com.tuneflow.core.player.PlaybackController
 import com.tuneflow.core.player.PlaybackQueue
 import com.tuneflow.core.player.QueueItem
 import com.tuneflow.core.player.ScrobbleReporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -36,6 +37,9 @@ class VideoViewModel(
     private val _uiState =
         kotlinx.coroutines.flow.MutableStateFlow<VideoUiState>(VideoUiState.Idle)
     val uiState: kotlinx.coroutines.flow.StateFlow<VideoUiState> = _uiState
+    private val _recommendations =
+        kotlinx.coroutines.flow.MutableStateFlow<RecommendationUiState>(RecommendationUiState.Idle)
+    val recommendations: kotlinx.coroutines.flow.StateFlow<RecommendationUiState> = _recommendations
     private val _surfacePlayer = kotlinx.coroutines.flow.MutableStateFlow(nativeBackend.player)
     val surfacePlayer: kotlinx.coroutines.flow.StateFlow<NativeVideoPlayer> = _surfacePlayer
     private val _videoPreferred = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -70,6 +74,8 @@ class VideoViewModel(
     private var playbackPersistenceAction: PlaybackPersistenceAction = PlaybackPersistenceAction.None
     private var lastCandidates: List<VideoCandidate> = emptyList()
     private var pendingVideoRequest: PendingVideoRequest? = null
+    private var sessionPreferredTrack: PreferredVideoTrack? = null
+    private var recommendationGeneration = 0L
 
     init {
         scope.launch {
@@ -195,6 +201,52 @@ class VideoViewModel(
         )
     }
 
+    fun showRecommendations() {
+        val videoId = activeCandidate?.videoId ?: return
+        loadRecommendations(videoId)
+    }
+
+    fun dismissRecommendations() {
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
+    }
+
+    fun selectRecommendation(candidate: VideoCandidate) {
+        val track = activeSessionPreferredTrack() ?: return
+        startCandidate(
+            candidate = candidate,
+            trackId = track.trackId,
+            boundAudioTrackId = track.trackId,
+            persistenceAction = PlaybackPersistenceAction.None,
+            enableVideoPreferred = false,
+            trackDetailsOverride =
+                VideoTrackDetails(
+                    title = candidate.title,
+                    artist = candidate.publisher,
+                    album = "",
+                ),
+        )
+        loadRecommendations(candidate.videoId)
+    }
+
+    fun pickCurrentVideo() {
+        val candidate = activeCandidate ?: return
+        val track = activeSessionPreferredTrack() ?: return
+        scope.launch {
+            preferredVideoStore.savePreferredVideo(track, candidate)
+        }
+        preferredLookup.publishMapped(track.trackId, candidate)
+    }
+
+    fun unpickCurrentVideo() {
+        val track = activeSessionPreferredTrack() ?: return
+        scope.launch {
+            if (preferredVideoStore.deletePreferredVideo(track.trackId)) {
+                preferredLookup.publishUnmapped(track.trackId)
+            }
+        }
+    }
+
     private fun startKnownVideoOrSearch(
         trackId: String,
         requestGeneration: Long,
@@ -225,6 +277,7 @@ class VideoViewModel(
         persistenceAction: PlaybackPersistenceAction,
         enableVideoPreferred: Boolean = false,
         automatic: Boolean = false,
+        trackDetailsOverride: VideoTrackDetails? = null,
     ) {
         listenSession.reset()
         if (_uiState.value.isVideoSessionActive) releaseVideoPlayer()
@@ -244,10 +297,13 @@ class VideoViewModel(
         recordedVideoIdForSession = null
         playbackPersistenceAction = persistenceAction
         val session = VideoSessionKey(trackId, generation)
+        val sessionQueueItem =
+            audio.queue.value.items.firstOrNull { it.id == trackId }
+        sessionPreferredTrack = sessionQueueItem?.toPreferredVideoTrack()
         val trackDetails =
-            audio.queue.value.items
-                .firstOrNull { it.id == trackId }
-                ?.toVideoTrackDetails()
+            trackDetailsOverride
+                ?: sessionQueueItem
+                    ?.toVideoTrackDetails()
                 ?: VideoTrackDetails(
                     title = candidate.title,
                     artist = candidate.publisher,
@@ -457,6 +513,93 @@ class VideoViewModel(
         }
     }
 
+    private fun activeSessionPreferredTrack(): PreferredVideoTrack? =
+        audio.queue.value.currentItem?.toPreferredVideoTrack()
+            ?: sessionPreferredTrack
+
+    private fun loadRecommendations(videoId: String) {
+        recommendationGeneration += 1L
+        val requestGeneration = recommendationGeneration
+        _recommendations.value = RecommendationUiState.Loading(videoId)
+        scope.launch {
+            try {
+                val related =
+                    nativeBackend
+                        .related(videoId)
+                        .filter { it.videoId != videoId }
+                        .distinctBy(VideoCandidate::videoId)
+                val trackDetails = _uiState.value.activeTrackDetails
+                val ranked =
+                    if (trackDetails != null) {
+                        rankRelatedVideos(trackDetails, related)
+                    } else {
+                        related
+                    }
+                val relatedMusic = ranked.filter(VideoCandidate::musicCategory)
+                var candidates = if (relatedMusic.isNotEmpty()) relatedMusic else ranked
+                if (candidates.size < YOUTUBE_RECOMMENDATION_LIMIT) {
+                    val artistResults = artistRecommendations()
+                    if (artistResults.isNotEmpty()) {
+                        candidates =
+                            (candidates + artistResults)
+                                .distinctBy(VideoCandidate::videoId)
+                                .let { merged ->
+                                    if (trackDetails != null) {
+                                        rankRelatedVideos(trackDetails, merged)
+                                    } else {
+                                        merged
+                                    }
+                                }
+                    }
+                }
+                val limited = candidates.take(YOUTUBE_RECOMMENDATION_LIMIT)
+                if (recommendationGeneration != requestGeneration) return@launch
+                _recommendations.value =
+                    if (limited.isEmpty()) {
+                        RecommendationUiState.Error(videoId, "No related videos available.")
+                    } else {
+                        RecommendationUiState.Ready(videoId, limited)
+                    }
+            } catch (_: TimeoutCancellationException) {
+                publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
+            } catch (_: Exception) {
+                publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
+            }
+        }
+    }
+
+    private suspend fun artistRecommendations(): List<VideoCandidate> {
+        val item = audio.queue.value.currentItem ?: return emptyList()
+        val locale = Locale.getDefault()
+        val query =
+            VideoTrackQuery(
+                trackId = item.id,
+                title = "",
+                artist = item.artist,
+                album = item.album,
+                durationMs = item.durationMs,
+                regionCode = locale.country.takeIf { it.length == 2 },
+                languageCode = locale.language.takeIf(String::isNotBlank),
+            )
+        return try {
+            nativeBackend.search(query).filter(VideoCandidate::musicCategory)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun publishRecommendationError(
+        videoId: String,
+        requestGeneration: Long,
+        message: String,
+    ) {
+        if (recommendationGeneration == requestGeneration) {
+            _recommendations.value = RecommendationUiState.Error(videoId, message)
+        }
+    }
+
     private fun onQueuePositionChanged(position: VideoQueuePosition?) {
         if (changingAudioQueue || position == lastHandledQueuePosition) return
         lastHandledQueuePosition = position
@@ -499,8 +642,11 @@ class VideoViewModel(
         automaticVideoSession = false
         recordedVideoIdForSession = null
         playbackPersistenceAction = PlaybackPersistenceAction.None
+        sessionPreferredTrack = null
         lastCandidates = emptyList()
         pendingVideoRequest = null
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
         generation += 1
         _uiState.value = availableIdleState()
     }
@@ -631,6 +777,9 @@ class VideoViewModel(
         automaticVideoSession = false
         recordedVideoIdForSession = null
         playbackPersistenceAction = PlaybackPersistenceAction.None
+        sessionPreferredTrack = null
+        recommendationGeneration += 1L
+        _recommendations.value = RecommendationUiState.Idle
         if (fallbackToAudio) {
             generation += 1
             _uiState.value = availableIdleState()
@@ -828,6 +977,10 @@ private class PreferredVideoLookupCoordinator(
         mutableState.value = PreferredVideoState.Mapped(trackId, candidate)
     }
 
+    fun publishUnmapped(trackId: String) {
+        mutableState.value = PreferredVideoState.Unmapped(trackId)
+    }
+
     private fun cancelCurrent() {
         job?.cancel()
         generation += 1L
@@ -929,4 +1082,5 @@ private enum class DisclosureAction {
 }
 
 private const val YOUTUBE_SEARCH_RESULT_LIMIT = 50
+private const val YOUTUBE_RECOMMENDATION_LIMIT = 15
 private const val VIDEO_LOG_TAG = "TuneFlowVideo"

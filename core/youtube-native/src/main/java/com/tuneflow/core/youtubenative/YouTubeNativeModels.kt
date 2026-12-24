@@ -13,6 +13,7 @@ data class YouTubeNativeSearchResult(
     val viewCount: Long,
     val isLive: Boolean = false,
     val isShort: Boolean = false,
+    val isMusic: Boolean = false,
 )
 
 interface YouTubeNativeSearchClient {
@@ -20,6 +21,8 @@ interface YouTubeNativeSearchClient {
         artist: String,
         title: String,
     ): List<YouTubeNativeSearchResult>
+
+    suspend fun related(videoId: String): List<YouTubeNativeSearchResult>
 }
 
 sealed interface YouTubeQuality {
