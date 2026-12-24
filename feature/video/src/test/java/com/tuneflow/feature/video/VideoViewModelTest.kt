@@ -1027,7 +1027,7 @@ class VideoViewModelTest {
 
             val state = viewModel.recommendations.value
             assertTrue(state is RecommendationUiState.Ready)
-            assertEquals(3, (state as RecommendationUiState.Ready).candidates.size)
+            assertEquals(4, (state as RecommendationUiState.Ready).candidates.size)
             assertEquals(1, nativeBackend.relatedCalls)
         }
 
@@ -1151,7 +1151,7 @@ private class FakeNativeBackend(
                 publisher = "Related publisher",
                 thumbnailUrl = null,
                 durationMs = 120_000L,
-                musicCategory = false,
+                musicCategory = true,
             )
         }
     }

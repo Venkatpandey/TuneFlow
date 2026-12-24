@@ -69,7 +69,6 @@ import com.tuneflow.core.player.QueueItem
 import com.tuneflow.feature.video.VideoActionButton
 import com.tuneflow.feature.video.VideoControlIconButton
 import com.tuneflow.feature.video.VideoErrorCard
-import com.tuneflow.feature.video.VideoTextButton
 import com.tuneflow.feature.video.VideoUiState
 import com.tuneflow.feature.video.hasVisiblePlayer
 import kotlin.math.roundToInt
@@ -723,12 +722,10 @@ internal fun TransportControls(
             onClick = onNext,
         )
         if (videoActive) {
-            VideoTextButton(
-                label = "Related",
-                enabled = true,
-                accent = false,
+            VideoControlIconButton(
+                iconResId = VideoR.drawable.smarttube_ic_related,
+                contentDescription = "Related videos",
                 onClick = onShowRecommendations,
-                modifier = Modifier.width(112.dp).height(46.dp),
             )
             VideoControlIconButton(
                 iconResId = VideoR.drawable.smarttube_ic_fullscreen,

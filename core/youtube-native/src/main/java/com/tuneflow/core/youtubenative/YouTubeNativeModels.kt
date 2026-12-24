@@ -13,6 +13,7 @@ data class YouTubeNativeSearchResult(
     val viewCount: Long,
     val isLive: Boolean = false,
     val isShort: Boolean = false,
+    val isMusic: Boolean = false,
 )
 
 interface YouTubeNativeSearchClient {

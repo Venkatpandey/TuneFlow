@@ -7,6 +7,7 @@ import com.tuneflow.core.player.PlaybackController
 import com.tuneflow.core.player.PlaybackQueue
 import com.tuneflow.core.player.QueueItem
 import com.tuneflow.core.player.ScrobbleReporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -534,7 +535,24 @@ class VideoViewModel(
                     } else {
                         related
                     }
-                val limited = ranked.take(YOUTUBE_RECOMMENDATION_LIMIT)
+                val relatedMusic = ranked.filter(VideoCandidate::musicCategory)
+                var candidates = if (relatedMusic.isNotEmpty()) relatedMusic else ranked
+                if (candidates.size < YOUTUBE_RECOMMENDATION_LIMIT) {
+                    val artistResults = artistRecommendations()
+                    if (artistResults.isNotEmpty()) {
+                        candidates =
+                            (candidates + artistResults)
+                                .distinctBy(VideoCandidate::videoId)
+                                .let { merged ->
+                                    if (trackDetails != null) {
+                                        rankRelatedVideos(trackDetails, merged)
+                                    } else {
+                                        merged
+                                    }
+                                }
+                    }
+                }
+                val limited = candidates.take(YOUTUBE_RECOMMENDATION_LIMIT)
                 if (recommendationGeneration != requestGeneration) return@launch
                 _recommendations.value =
                     if (limited.isEmpty()) {
@@ -547,6 +565,28 @@ class VideoViewModel(
             } catch (_: Exception) {
                 publishRecommendationError(videoId, requestGeneration, "Could not load recommendations.")
             }
+        }
+    }
+
+    private suspend fun artistRecommendations(): List<VideoCandidate> {
+        val item = audio.queue.value.currentItem ?: return emptyList()
+        val locale = Locale.getDefault()
+        val query =
+            VideoTrackQuery(
+                trackId = item.id,
+                title = "",
+                artist = item.artist,
+                album = item.album,
+                durationMs = item.durationMs,
+                regionCode = locale.country.takeIf { it.length == 2 },
+                languageCode = locale.language.takeIf(String::isNotBlank),
+            )
+        return try {
+            nativeBackend.search(query).filter(VideoCandidate::musicCategory)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

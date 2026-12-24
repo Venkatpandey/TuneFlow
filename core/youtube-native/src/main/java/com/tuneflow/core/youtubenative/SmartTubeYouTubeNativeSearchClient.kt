@@ -137,6 +137,7 @@ private fun mapSmartTubeItem(item: MediaItem): YouTubeNativeSearchResult? {
         durationMs = item.durationMs,
         isLive = item.isLive,
         isShort = item.isShorts,
+        isMusic = item.type == MediaItem.TYPE_MUSIC,
     )
 }
 
@@ -150,6 +151,7 @@ internal fun mapSmartTubeFields(
     durationMs: Long,
     isLive: Boolean,
     isShort: Boolean,
+    isMusic: Boolean = false,
 ): YouTubeNativeSearchResult? {
     val mappedVideoId = videoId?.takeIf(String::isNotBlank) ?: return null
     val mappedTitle = title?.takeIf(String::isNotBlank) ?: return null
@@ -171,6 +173,7 @@ internal fun mapSmartTubeFields(
         viewCount = viewCount,
         isLive = isLive,
         isShort = isShort,
+        isMusic = isMusic,
     )
 }
 
