@@ -78,6 +78,7 @@ import com.tuneflow.core.design.LocalTuneFlowMotion
 import com.tuneflow.core.design.TuneFlowActionSurface
 import com.tuneflow.core.player.QueueItem
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.text.NumberFormat
 
 @Composable
@@ -85,6 +86,7 @@ import java.text.NumberFormat
 fun NativeVideoPlayerSurface(
     player: NativeVideoPlayer,
     trackDetails: VideoTrackDetails,
+    trackId: String,
     host: FrameLayout,
     bounds: IntRect,
     requestFocus: Boolean,
@@ -95,11 +97,13 @@ fun NativeVideoPlayerSurface(
     queueItems: List<QueueItem> = emptyList(),
     currentQueueIndex: Int = 0,
     onSelectQueueTrack: (Int) -> Unit = {},
-    recommendationsState: RecommendationUiState = RecommendationUiState.Idle,
+    recommendationsState: StateFlow<RecommendationUiState>,
+    preferredVideoState: StateFlow<PreferredVideoState>,
     onShowRecommendations: () -> Unit = {},
     onDismissRecommendations: () -> Unit = {},
     onSelectRecommendation: (VideoCandidate) -> Unit = {},
     onPick: () -> Unit = {},
+    onDeleteMapping: () -> Unit = {},
 ) {
     val view = remember(player, host) { player.createSurfaceView(host.context) }
     val colorScheme = MaterialTheme.colorScheme
@@ -118,11 +122,11 @@ fun NativeVideoPlayerSurface(
             motion,
             queueItems,
             currentQueueIndex,
-            recommendationsState,
             onShowRecommendations,
             onDismissRecommendations,
             onSelectRecommendation,
             onPick,
+            onDeleteMapping,
         ) {
             if (requestFocus) {
                 ComposeView(host.context).apply {
@@ -137,6 +141,7 @@ fun NativeVideoPlayerSurface(
                                 NativeVideoControlsOverlay(
                                     player = player,
                                     trackDetails = trackDetails,
+                                    trackId = trackId,
                                     onExitFullscreen = onExitFullscreen,
                                     onChooseAnother = onChooseAnother,
                                     onStop = onStop,
@@ -144,10 +149,12 @@ fun NativeVideoPlayerSurface(
                                     currentQueueIndex = currentQueueIndex,
                                     onSelectQueueTrack = onSelectQueueTrack,
                                     recommendationsState = recommendationsState,
+                                    preferredVideoState = preferredVideoState,
                                     onShowRecommendations = onShowRecommendations,
                                     onDismissRecommendations = onDismissRecommendations,
                                     onSelectRecommendation = onSelectRecommendation,
                                     onPick = onPick,
+                                    onDeleteMapping = onDeleteMapping,
                                 )
                             }
                         }
@@ -252,20 +259,25 @@ fun NativeVideoPlayerSurface(
 private fun NativeVideoControlsOverlay(
     player: NativeVideoPlayer,
     trackDetails: VideoTrackDetails,
+    trackId: String,
     onExitFullscreen: () -> Unit,
     onChooseAnother: () -> Unit,
     onStop: () -> Unit,
     queueItems: List<QueueItem>,
     currentQueueIndex: Int,
     onSelectQueueTrack: (Int) -> Unit,
-    recommendationsState: RecommendationUiState,
+    recommendationsState: StateFlow<RecommendationUiState>,
+    preferredVideoState: StateFlow<PreferredVideoState>,
     onShowRecommendations: () -> Unit,
     onDismissRecommendations: () -> Unit,
     onSelectRecommendation: (VideoCandidate) -> Unit,
     onPick: () -> Unit,
+    onDeleteMapping: () -> Unit,
 ) {
     val playerState by player.state.collectAsState()
     val controls by player.nativeControls.collectAsState()
+    val recommendationsState by recommendationsState.collectAsState()
+    val preferredVideoState by preferredVideoState.collectAsState()
     var controlsVisible by remember { mutableStateOf(true) }
     var queueVisible by remember { mutableStateOf(false) }
     var recommendationsVisible by remember { mutableStateOf(false) }
@@ -525,9 +537,9 @@ private fun NativeVideoControlsOverlay(
                         )
                     }
                     Box(modifier = Modifier.weight(1f))
-                    VideoTextButton(
-                        label = "Related",
-                        enabled = true,
+                    VideoControlIconButton(
+                        iconResId = R.drawable.smarttube_ic_related,
+                        contentDescription = "Related videos",
                         accent = recommendationsVisible,
                         onClick = {
                             if (recommendationsVisible) {
@@ -540,24 +552,32 @@ private fun NativeVideoControlsOverlay(
                             }
                             activityToken += 1
                         },
-                        modifier = Modifier.width(120.dp).height(46.dp),
                     )
-                    VideoTextButton(
-                        label = "Choose video",
-                        enabled = true,
-                        accent = false,
+                    VideoControlIconButton(
+                        iconResId = R.drawable.smarttube_ic_video,
+                        contentDescription = "Choose another video",
                         onClick = onChooseAnother,
-                        modifier = Modifier.width(146.dp).height(46.dp),
                     )
-                    VideoTextButton(
-                        label = "Pick",
-                        enabled = true,
-                        accent = false,
+                    val hasPreferredMapping =
+                        preferredVideoState is PreferredVideoState.Mapped &&
+                            preferredVideoState.trackId == trackId
+                    if (hasPreferredMapping) {
+                        VideoControlIconButton(
+                            iconResId = R.drawable.smarttube_ic_unmap,
+                            contentDescription = "Remove preferred video",
+                            onClick = {
+                                onDeleteMapping()
+                                activityToken += 1
+                            },
+                        )
+                    }
+                    VideoControlIconButton(
+                        iconResId = R.drawable.smarttube_ic_pick,
+                        contentDescription = "Pick as preferred video",
                         onClick = {
                             onPick()
                             activityToken += 1
                         },
-                        modifier = Modifier.width(96.dp).height(46.dp),
                     )
                     VideoControlIconButton(
                         iconResId = R.drawable.smarttube_ic_fullscreen_exit,

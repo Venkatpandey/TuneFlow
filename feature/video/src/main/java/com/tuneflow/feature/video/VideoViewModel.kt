@@ -231,6 +231,15 @@ class VideoViewModel(
         preferredLookup.publishMapped(track.trackId, candidate)
     }
 
+    fun unpickCurrentVideo() {
+        val track = activeSessionPreferredTrack() ?: return
+        scope.launch {
+            if (preferredVideoStore.deletePreferredVideo(track.trackId)) {
+                preferredLookup.publishUnmapped(track.trackId)
+            }
+        }
+    }
+
     private fun startKnownVideoOrSearch(
         trackId: String,
         requestGeneration: Long,
@@ -911,6 +920,10 @@ private class PreferredVideoLookupCoordinator(
         candidate: VideoCandidate,
     ) {
         mutableState.value = PreferredVideoState.Mapped(trackId, candidate)
+    }
+
+    fun publishUnmapped(trackId: String) {
+        mutableState.value = PreferredVideoState.Unmapped(trackId)
     }
 
     private fun cancelCurrent() {

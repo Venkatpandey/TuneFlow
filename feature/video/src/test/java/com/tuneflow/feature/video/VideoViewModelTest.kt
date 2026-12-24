@@ -1078,6 +1078,29 @@ class VideoViewModelTest {
             assertTrue(viewModel.uiState.value is VideoUiState.Loading)
         }
 
+    @Test
+    fun unpickCurrentVideoDeletesMappingAndPublishesUnmapped() =
+        runTest {
+            val audio = VideoViewModelFakeAudio()
+            val store =
+                FakePreferredVideoStore(
+                    lookupResult = PreferredVideoLookupResult.Found(historyEntry("track", "mappedvid01")),
+                )
+            val viewModel = createViewModel(audio, backgroundScope, preferredVideoStore = store)
+            runCurrent()
+
+            viewModel.requestVideo()
+            runCurrent()
+            viewModel.unpickCurrentVideo()
+            runCurrent()
+
+            assertEquals(listOf("track"), store.deletedTrackIds)
+            assertEquals(
+                PreferredVideoState.Unmapped("track"),
+                viewModel.preferredVideoState.value,
+            )
+        }
+
     private fun createViewModel(
         audio: VideoViewModelFakeAudio,
         scope: CoroutineScope,
@@ -1250,6 +1273,7 @@ private class FakePreferredVideoStore(
     val lookupTrackIds = mutableListOf<String>()
     val savedMappings = mutableListOf<Pair<String, String>>()
     val playedTrackIds = mutableListOf<String>()
+    val deletedTrackIds = mutableListOf<String>()
 
     override suspend fun lookup(track: PreferredVideoTrack): PreferredVideoLookupResult {
         lookupTrackIds += track.trackId
@@ -1270,7 +1294,10 @@ private class FakePreferredVideoStore(
         return true
     }
 
-    override suspend fun deletePreferredVideo(trackId: String) = true
+    override suspend fun deletePreferredVideo(trackId: String): Boolean {
+        deletedTrackIds += trackId
+        return true
+    }
 
     override suspend fun refreshHistory(limit: Int) = true
 }
