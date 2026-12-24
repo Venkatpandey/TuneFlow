@@ -218,6 +218,12 @@ class VideoViewModel(
             boundAudioTrackId = track.trackId,
             persistenceAction = PlaybackPersistenceAction.None,
             enableVideoPreferred = false,
+            trackDetailsOverride =
+                VideoTrackDetails(
+                    title = candidate.title,
+                    artist = candidate.publisher,
+                    album = "",
+                ),
         )
         loadRecommendations(candidate.videoId)
     }
@@ -270,6 +276,7 @@ class VideoViewModel(
         persistenceAction: PlaybackPersistenceAction,
         enableVideoPreferred: Boolean = false,
         automatic: Boolean = false,
+        trackDetailsOverride: VideoTrackDetails? = null,
     ) {
         listenSession.reset()
         if (_uiState.value.isVideoSessionActive) releaseVideoPlayer()
@@ -293,8 +300,9 @@ class VideoViewModel(
             audio.queue.value.items.firstOrNull { it.id == trackId }
         sessionPreferredTrack = sessionQueueItem?.toPreferredVideoTrack()
         val trackDetails =
-            sessionQueueItem
-                ?.toVideoTrackDetails()
+            trackDetailsOverride
+                ?: sessionQueueItem
+                    ?.toVideoTrackDetails()
                 ?: VideoTrackDetails(
                     title = candidate.title,
                     artist = candidate.publisher,

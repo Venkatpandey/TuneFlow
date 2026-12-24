@@ -506,32 +506,35 @@ private fun NativeVideoControlsOverlay(
                         onClick = onStop,
                     )
                     if (controls.qualities.isNotEmpty()) {
-                        VideoTextButton(
-                            label =
-                                "HQ  ${controls.qualities.firstOrNull { it.id == controls.selectedQualityId }?.label ?: "Auto"}",
-                            enabled = true,
-                            accent = false,
+                        VideoControlIconButton(
+                            iconResId = R.drawable.smarttube_ic_quality,
+                            contentDescription = "Video quality",
+                            accent = qualityMenuVisible,
+                            stateDescription =
+                                controls.qualities
+                                    .firstOrNull { it.id == controls.selectedQualityId }
+                                    ?.label ?: "Auto",
                             onClick = {
                                 qualityMenuVisible = !qualityMenuVisible
                                 captionMenuVisible = false
                                 activityToken += 1
                             },
-                            modifier = Modifier.width(154.dp).height(46.dp),
                         )
                     }
                     if (controls.captions.isNotEmpty()) {
-                        VideoTextButton(
-                            label =
-                                controls.captions.firstOrNull { it.id == controls.selectedCaptionId }
-                                    ?.let { "CC  ${it.label}" } ?: "CC  Off",
-                            enabled = true,
-                            accent = false,
+                        VideoControlIconButton(
+                            iconResId = R.drawable.smarttube_ic_captions,
+                            contentDescription = "Captions",
+                            accent = captionMenuVisible,
+                            stateDescription =
+                                controls.captions
+                                    .firstOrNull { it.id == controls.selectedCaptionId }
+                                    ?.let { it.label } ?: "Off",
                             onClick = {
                                 captionMenuVisible = !captionMenuVisible
                                 qualityMenuVisible = false
                                 activityToken += 1
                             },
-                            modifier = Modifier.width(154.dp).height(46.dp),
                         )
                     }
                     controls.activeFormatLabel?.let {

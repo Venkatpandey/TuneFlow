@@ -265,7 +265,6 @@ internal fun filterUnwantedVideoCandidates(
     }
 }
 
-private const val MIN_RELATED_MATCHES = 3
 private const val RELATED_ARTIST_WEIGHT = 3
 private const val RELATED_TITLE_WEIGHT = 2
 private const val RELATED_ALBUM_WEIGHT = 1
@@ -293,9 +292,7 @@ internal fun rankRelatedVideos(
                     .thenByDescending { it.first.viewCount }
                     .thenBy { it.first.videoId },
             )
-    val relevant = scored.filter { it.second > 0 }
-    return (if (relevant.size >= MIN_RELATED_MATCHES) relevant else scored)
-        .map(Pair<VideoCandidate, Int>::first)
+    return scored.map(Pair<VideoCandidate, Int>::first)
 }
 
 private fun relatedRelevance(

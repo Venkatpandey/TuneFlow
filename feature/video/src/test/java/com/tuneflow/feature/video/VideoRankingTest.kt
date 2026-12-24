@@ -313,7 +313,7 @@ class VideoRankingTest {
     }
 
     @Test
-    fun relatedRankingPrefersArtistAndAlbumMatchesAndDropsUnrelated() {
+    fun relatedRankingPutsArtistAndAlbumMatchesFirst() {
         val track = VideoTrackDetails("Enjoy the Silence", "Depeche Mode", "Violator")
         val ranked =
             rankRelatedVideos(
@@ -326,7 +326,10 @@ class VideoRankingTest {
                 ),
             )
 
-        assertEquals(listOf("album", "artist", "cover"), ranked.map(VideoCandidate::videoId))
+        assertEquals(
+            listOf("album", "artist", "cover", "unrelated"),
+            ranked.map(VideoCandidate::videoId),
+        )
     }
 
     private fun candidate(
