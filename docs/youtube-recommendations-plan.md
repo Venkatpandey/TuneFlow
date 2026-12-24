@@ -4,16 +4,16 @@ Branch: `feat/youtube-recommendations`, cut from `main` at `b8893a5`.
 
 ## Summary
 
-Show up to 15 YouTube recommendations for the video currently playing. The user opens the list from fullscreen video controls or from the Now Playing video rail, picks one, and TuneFlow plays it. The picked video becomes the preferred video for the current track and appears in recent video history.
+Show up to 15 YouTube recommendations for the video currently playing. The user opens the list from fullscreen video controls or from the Now Playing video rail, picks one, and TuneFlow plays it. After each pick, the list reloads for the newly playing video, so the user can keep chaining recommendations. Picking does not write the preferred-video service.
 
 ## Goal and success criteria
 
 1. A user watching a YouTube video can open related videos without stopping playback.
 2. The list shows at most 15 related videos, each with thumbnail, title, publisher, duration, and view count.
 3. Selecting a video plays it immediately.
-4. The selected video persists as the preferred mapping for the current audio track.
-5. Successful playback updates recent video history through the LAN preferred-video service.
-6. Missing service, empty results, and network errors degrade without breaking playback.
+4. After selection, the list reloads for the newly playing video and the chain continues.
+5. Picking a recommendation does not replace the track's existing preferred mapping and does not touch recent history.
+6. Empty results and network errors degrade without breaking playback.
 
 ## Scope
 
@@ -21,7 +21,7 @@ In scope:
 
 - Related videos for the active YouTube video, sourced from SmartTube metadata.
 - Fullscreen overlay entry point and a Now Playing panel entry point.
-- Preferred mapping and history persistence for the picked video.
+- Continuous chaining from one picked video to its recommendations.
 - D-pad navigation, focus, Back handling, loading, empty, and error states.
 
 Out of scope for v1:
@@ -31,6 +31,7 @@ Out of scope for v1:
 - Infinite scrolling beyond 15 items.
 - Caching recommendations on device.
 - YouTube account, subscriptions, or general browse recommendations.
+- Saving a picked recommendation as an additional mapping or history entry.
 
 ## Current state
 
@@ -108,16 +109,15 @@ sealed interface RecommendationUiState {
 
 `showRecommendations()` reads `activeCandidate`, sets `Loading`, increments a generation counter, and calls `nativeBackend.related(videoId)`. On success it filters the current video, caps the list at 15, and publishes `Ready`. On timeout or exception it publishes `Error`. The generation guard discards stale results.
 
-`selectRecommendation(candidate)` mirrors `selectCandidate`:
+`selectRecommendation(candidate)`:
 
 1. Resolve the target track from `audio.queue.value.currentItem`, falling back to the track captured for the active session.
-2. Save `savePreferredVideo(track, candidate)` in the background.
-3. Publish the mapping through `preferredLookup`.
-4. Call `startCandidate` with `MarkPlayed(track.trackId)` and `enableVideoPreferred = true`.
+2. Call `startCandidate` with `PlaybackPersistenceAction.None` and `enableVideoPreferred = false`.
+3. Immediately call `showRecommendations()` for the new `candidate.videoId` so the panel reloads for the newly playing video.
 
-`startCandidate` already saves the session track, pauses audio, prepares the player, and marks the video played once playback succeeds. Reusing it keeps recommendation selection consistent with existing candidate selection.
+`startCandidate` already pauses audio, prepares the player, and plays the new video. No persistence action means the preferred mapping and recent history stay untouched.
 
-Reset `recommendations` to `Idle` inside `clearVideoSession()` and at the start of `startCandidate()`.
+Reset `recommendations` to `Idle` only inside `clearVideoSession()`. Keep the state intact across `startCandidate()` so the rail stays open while the next video loads.
 
 ## UI changes
 
@@ -139,16 +139,15 @@ Reset `recommendations` to `Idle` inside `clearVideoSession()` and at the start 
 - Add a `Related` button in `TransportControls` when a video is active.
 - Pressing it opens the panel and calls `showRecommendations()`.
 - `VideoRecommendationPicker` renders loading, ready, and error states, reusing `VideoCandidateRow`.
-- Selecting a card calls `selectRecommendation()` and closes the panel.
+- Selecting a card calls `selectRecommendation()` and keeps the panel open while the next recommendations load.
 
-## Persistence
+## Persistence decision
 
-The selected recommendation uses the existing preferred-video service flow:
+Additional mappings are out of scope for v1. The service stores one row per track with `track_id` as the primary key. Supporting multiple videos per track means a one-to-many schema, new list and append APIs, and new client resolution rules for Video preferred mode. That work crosses the Go service, its SQLite migrations, and the Android client.
 
-- `savePreferredVideo` stores the mapping for the current track.
-- `markPlayed` on successful playback updates `lastPlayedAt`, which drives recent history.
+The fallback the user approved applies here. Picking a recommendation plays it and does not save it. The existing preferred mapping for the audio track stays as it was.
 
-If the service is offline, playback continues and the write fails silently with the existing diagnostic message. No local cache is added.
+Future option, tracked separately: add a watch-history table or a per-track video choices table, then let the user save a recommendation without replacing the primary mapping.
 
 ## Edge cases
 
@@ -156,7 +155,7 @@ If the service is offline, playback continues and the write fails silently with 
 - Metadata call fails or times out: show `Could not load recommendations`.
 - Track changes while loading: generation guard drops the stale response.
 - User stops or exits the video while loading: `clearVideoSession` resets state.
-- Service unavailable: selection still plays; mapping and history simply do not persist.
+- User picks another recommendation while one loads: new request supersedes the old one through the generation guard.
 - Duplicate or Short/live items: filtered at the native mapping layer.
 
 ## Testing
@@ -164,7 +163,7 @@ If the service is offline, playback continues and the write fails silently with 
 Unit tests:
 
 - `core/youtube-native`: mapping suggestion groups filters non-playable, live, upcoming, Shorts, and duplicate IDs; `related` excludes the source video.
-- `feature/video`: `showRecommendations` transitions Loading to Ready and caps at 15; error and timeout paths; stale generation is ignored; `selectRecommendation` saves mapping, publishes mapping, and starts playback; state resets on stop and track change.
+- `feature/video`: `showRecommendations` transitions Loading to Ready and caps at 15; error and timeout paths; stale generation is ignored; `selectRecommendation` starts playback with no persistence and reloads recommendations for the new video; state resets on stop and track change.
 - Extend `FakeNativeBackend` in `VideoViewModelTest` with `related`.
 
 Manual QA on Fire TV:
@@ -173,7 +172,8 @@ Manual QA on Fire TV:
 2. Confirm at most 15 cards render and D-pad focus moves across them.
 3. Confirm Back and DPAD_UP close the rail without stopping playback.
 4. Select a card and confirm the new video plays.
-5. Confirm Home recent videos shows the picked video and Now Playing maps it for the track.
+5. Confirm the rail reloads with the new video's recommendations and another pick keeps the chain going.
+6. Confirm the track's existing preferred mapping in Now Playing is unchanged after picking.
 
 ## Documentation
 
@@ -189,6 +189,8 @@ Manual QA on Fire TV:
 4. Add fullscreen `Related` button and rail.
 5. Add Now Playing panel and mini button.
 6. Add tests and update docs.
+
+No service or schema changes are required for v1.
 
 ## Verification commands
 
