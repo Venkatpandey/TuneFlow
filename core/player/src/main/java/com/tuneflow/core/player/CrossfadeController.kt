@@ -33,6 +33,7 @@ internal fun crossfadeEligible(
 class CrossfadeController(
     private val playerFactory: () -> ExoPlayer,
     private val scope: CoroutineScope,
+    private val onCancelled: () -> Unit = {},
 ) {
     private var durationMs: Int = 0
     private var secondary: ExoPlayer? = null
@@ -51,17 +52,19 @@ class CrossfadeController(
     fun maybeStart(
         primary: ExoPlayer,
         queue: PlaybackQueue,
-    ) {
-        if (started || queue.items.isEmpty() || !primary.isPlaying) return
+    ): Boolean {
         val eligible =
-            crossfadeEligible(
-                currentIndex = queue.currentIndex,
-                itemCount = queue.items.size,
-                durationMs = primary.duration,
-                positionMs = primary.currentPosition,
-                fadeMs = durationMs,
-            )
-        if (!eligible) return
+            !started &&
+                queue.items.isNotEmpty() &&
+                primary.isPlaying &&
+                crossfadeEligible(
+                    currentIndex = queue.currentIndex,
+                    itemCount = queue.items.size,
+                    durationMs = primary.duration,
+                    positionMs = primary.currentPosition,
+                    fadeMs = durationMs,
+                )
+        if (!eligible) return false
 
         this.primary = primary
         val deck =
@@ -94,6 +97,7 @@ class CrossfadeController(
                     delay(RAMP_STEP_MS)
                 }
             }
+        return true
     }
 
     fun onPrimaryTransitioned(primary: ExoPlayer) {
@@ -128,6 +132,7 @@ class CrossfadeController(
         started = false
         (primary ?: this.primary)?.volume = 1f
         this.primary = null
+        onCancelled()
     }
 
     fun release() {
@@ -136,6 +141,7 @@ class CrossfadeController(
         secondary?.release()
         secondary = null
         started = false
+        onCancelled()
     }
 
     private suspend fun awaitPrimaryReady(primary: ExoPlayer) {

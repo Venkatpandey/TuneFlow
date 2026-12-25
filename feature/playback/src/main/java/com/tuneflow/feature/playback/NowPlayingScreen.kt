@@ -11,6 +11,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +85,7 @@ import com.tuneflow.feature.video.VideoUiState
 import com.tuneflow.feature.video.VideoViewModel
 import com.tuneflow.feature.video.hasVisiblePlayer
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import android.view.KeyEvent as AndroidKeyEvent
 
 @Composable
@@ -108,7 +111,10 @@ fun NowPlayingScreen(
     val recommendationsState by videoViewModel.recommendations.collectAsStateWithLifecycle()
     val favoriteStates by favoriteStore.states.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val item = state.queue.currentItem
+    val item =
+        state.crossfadeTarget
+            ?.takeIf { it.id != state.queue.currentItem?.id }
+            ?: state.queue.currentItem
     val currentFavoriteState =
         item?.let { favoriteStates[it.id] ?: TrackFavoriteState(isFavorite = false) }
             ?: TrackFavoriteState(isFavorite = false)
@@ -532,11 +538,40 @@ private fun QueuePanel(
     val initialItemFocusRequester = remember { FocusRequester() }
     val queueListState = rememberLazyListState()
     val currentIndex = state.queue.currentIndex
-    val initialItemIndex = resolveQueuePanelFocusIndex(itemCount = state.queue.items.size)
+    val initialItemIndex =
+        if (currentIndex in state.queue.items.indices) {
+            currentIndex
+        } else {
+            resolveQueuePanelFocusIndex(itemCount = state.queue.items.size)
+        }
+    val motion = LocalTuneFlowMotion.current
 
     LaunchedEffect(Unit) {
         if (initialItemIndex >= 0) {
-            queueListState.scrollToItem(0)
+            queueListState.scrollToItem(initialItemIndex)
+            withFrameNanos { }
+            val itemInfo = queueListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == initialItemIndex }
+            if (itemInfo != null) {
+                val viewportHeight = queueListState.layoutInfo.viewportSize.height
+                if (viewportHeight > 0) {
+                    val scrollDelta =
+                        calculateCenterScrollDelta(
+                            itemOffset = itemInfo.offset,
+                            itemSize = itemInfo.size,
+                            viewportHeight = viewportHeight,
+                        )
+                    if (abs(scrollDelta) > 2) {
+                        if (motion.enabled) {
+                            queueListState.animateScrollBy(
+                                value = scrollDelta.toFloat(),
+                                animationSpec = tween(durationMillis = motion.screenBackDurationMs, easing = FastOutSlowInEasing),
+                            )
+                        } else {
+                            queueListState.scrollBy(scrollDelta.toFloat())
+                        }
+                    }
+                }
+            }
             withFrameNanos { }
             runCatching { initialItemFocusRequester.requestFocus() }
             onFocusedIndexChanged(initialItemIndex)

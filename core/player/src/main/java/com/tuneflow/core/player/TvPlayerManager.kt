@@ -38,11 +38,18 @@ class TvPlayerManager(
     private var fallbackMonitorJob: Job? = null
     private var crossfadePollJob: Job? = null
     private var crossfadeDurationMs = 0
-    private val crossfadeController = CrossfadeController({ createPlayer(handleAudioFocus = false) }, scope)
+    private val _crossfadeTarget = MutableStateFlow<QueueItem?>(null)
+    private val crossfadeController =
+        CrossfadeController(
+            playerFactory = { createPlayer(handleAudioFocus = false) },
+            scope = scope,
+            onCancelled = { _crossfadeTarget.value = null },
+        )
     private val listenSessionTracker = ListenSessionTracker(scope, scrobbleReporter)
 
     private val _queue = MutableStateFlow(PlaybackQueue())
     override val queue: StateFlow<PlaybackQueue> = _queue.asStateFlow()
+    override val crossfadeTarget: StateFlow<QueueItem?> = _crossfadeTarget.asStateFlow()
 
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
@@ -143,6 +150,7 @@ class TvPlayerManager(
                         }
                         if (crossfadeController.isActive && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                             crossfadeController.onPrimaryTransitioned(exo)
+                            _crossfadeTarget.value = null
                         }
                         updatePlaybackStatus()
                         persist()
@@ -473,7 +481,10 @@ class TvPlayerManager(
         crossfadePollJob =
             scope.launch {
                 while (isActive) {
-                    crossfadeController.maybeStart(player, _queue.value)
+                    if (crossfadeController.maybeStart(player, _queue.value)) {
+                        val queue = _queue.value
+                        _crossfadeTarget.value = queue.items.getOrNull(queue.currentIndex + 1)
+                    }
                     delay(CROSSFADE_POLL_INTERVAL_MS)
                 }
             }
