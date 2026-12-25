@@ -11,8 +11,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val RAMP_STEP_MS = 50L
-private const val HANDOFF_RAMP_MS = 250L
 private const val HANDOFF_TIMEOUT_MS = 3_000L
+private const val SEEK_WAIT_TIMEOUT_MS = 500L
+private const val ALIGN_TOLERANCE_MS = 60L
+private const val ALIGN_MAX_ATTEMPTS = 3
 
 internal fun crossfadeEligible(
     currentIndex: Int,
@@ -106,17 +108,10 @@ class CrossfadeController(
             scope.launch {
                 awaitPrimaryReady(primary)
                 primary.playWhenReady = true
-                primary.seekTo(deck.currentPosition.coerceAtLeast(0L))
-
-                val steps = (HANDOFF_RAMP_MS / RAMP_STEP_MS).toInt().coerceAtLeast(1)
-                for (step in 1..steps) {
-                    val t = step.toFloat() / steps
-                    primary.volume = t
-                    deck.volume = 1f - t
-                    delay(RAMP_STEP_MS)
-                }
-
+                alignToDeck(primary, deck)
+                awaitPrimaryReady(primary)
                 primary.volume = 1f
+                deck.volume = 0f
                 deck.stop()
                 deck.clearMediaItems()
                 started = false
@@ -145,9 +140,33 @@ class CrossfadeController(
 
     private suspend fun awaitPrimaryReady(primary: ExoPlayer) {
         val deadline = SystemClock.uptimeMillis() + HANDOFF_TIMEOUT_MS
-        while (isActive && (primary.playbackState != Player.STATE_READY || !primary.playWhenReady)) {
+        while (isActive && (primary.playbackState != Player.STATE_READY || !primary.playWhenReady || !primary.isPlaying)) {
             if (SystemClock.uptimeMillis() >= deadline) return
             delay(20L)
+        }
+    }
+
+    private suspend fun alignToDeck(
+        primary: ExoPlayer,
+        deck: ExoPlayer,
+    ) {
+        repeat(ALIGN_MAX_ATTEMPTS) {
+            awaitPrimaryReady(primary)
+            val target = deck.currentPosition.coerceAtLeast(0L)
+            primary.seekTo(target)
+            awaitPrimaryPosition(primary, target)
+            if (deck.currentPosition - primary.currentPosition <= ALIGN_TOLERANCE_MS) return
+        }
+    }
+
+    private suspend fun awaitPrimaryPosition(
+        primary: ExoPlayer,
+        minPositionMs: Long,
+    ) {
+        val deadline = SystemClock.uptimeMillis() + SEEK_WAIT_TIMEOUT_MS
+        while (isActive && primary.currentPosition < minPositionMs) {
+            if (SystemClock.uptimeMillis() >= deadline) return
+            delay(10L)
         }
     }
 }

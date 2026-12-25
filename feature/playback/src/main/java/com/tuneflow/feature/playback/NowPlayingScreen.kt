@@ -93,6 +93,7 @@ fun NowPlayingScreen(
     favoriteStore: TrackFavoriteStore,
     lyricsPositionMs: Long,
     streamModeLabel: String,
+    crossfadeDurationMs: Int,
     onCycleStreamMode: () -> Unit,
     autoFocusTransport: Boolean,
     onAutoFocusConsumed: () -> Unit,
@@ -208,6 +209,7 @@ fun NowPlayingScreen(
         NowPlayingArtworkBackground(
             item = item,
             cinematic = cinematicModeEnabled,
+            crossfadeDurationMs = crossfadeDurationMs,
         )
 
         Row(
@@ -226,6 +228,7 @@ fun NowPlayingScreen(
                 artSize = artSize,
                 artFrameHeight = artFrameHeight,
                 streamModeLabel = streamModeLabel,
+                crossfadeDurationMs = crossfadeDurationMs,
                 activePanel = activePanel,
                 hasLyrics = availableLyrics != null,
                 videoPreferred = videoPreferred,

@@ -1,6 +1,7 @@
 package com.tuneflow.feature.playback
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
@@ -118,6 +119,7 @@ internal fun NowPlayingPrimaryColumn(
     artSize: Dp,
     artFrameHeight: Dp,
     streamModeLabel: String,
+    crossfadeDurationMs: Int,
     activePanel: NowPlayingPanel,
     hasLyrics: Boolean,
     videoPreferred: Boolean,
@@ -165,9 +167,14 @@ internal fun NowPlayingPrimaryColumn(
                 item = item,
                 artSize = artSize,
                 artFrameHeight = artFrameHeight,
+                crossfadeDurationMs = crossfadeDurationMs,
             )
         }
-        TrackMetadata(item = item, playlistName = playlistName)
+        TrackMetadata(
+            item = item,
+            playlistName = playlistName,
+            crossfadeDurationMs = crossfadeDurationMs,
+        )
         StreamControlRow(
             streamModeLabel = streamModeLabel,
             bitrateLabel = item?.streamBitrateLabel ?: "--",
@@ -246,6 +253,7 @@ internal fun ArtworkCard(
     item: QueueItem?,
     artSize: Dp,
     artFrameHeight: Dp,
+    crossfadeDurationMs: Int,
 ) {
     val motion = LocalTuneFlowMotion.current
     Box(
@@ -262,11 +270,12 @@ internal fun ArtworkCard(
         AnimatedContent(
             targetState = item,
             transitionSpec = {
-                if (motion.enabled) {
-                    fadeIn(tween(320, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(180))
-                } else {
-                    fadeIn(snap()) togetherWith fadeOut(snap())
-                }
+                metadataCrossfadeSpec(
+                    motionEnabled = motion.enabled,
+                    crossfadeDurationMs = crossfadeDurationMs,
+                    defaultInMs = 320,
+                    defaultOutMs = 180,
+                )
             },
             contentKey = { it?.id },
             label = "now-playing-foreground-art",
@@ -299,16 +308,19 @@ internal fun ArtworkCard(
 internal fun TrackMetadata(
     item: QueueItem?,
     playlistName: String?,
+    crossfadeDurationMs: Int,
 ) {
     val motion = LocalTuneFlowMotion.current
     AnimatedContent(
         targetState = item,
         transitionSpec = {
-            if (motion.enabled) {
-                fadeIn(tween(260, delayMillis = 80, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(140))
-            } else {
-                fadeIn(snap()) togetherWith fadeOut(snap())
-            }
+            metadataCrossfadeSpec(
+                motionEnabled = motion.enabled,
+                crossfadeDurationMs = crossfadeDurationMs,
+                defaultInMs = 260,
+                defaultOutMs = 140,
+                delayMs = 80,
+            )
         },
         contentKey = { it?.id },
         label = "now-playing-metadata",
@@ -347,6 +359,23 @@ internal fun TrackMetadata(
             }
         }
     }
+}
+
+private fun metadataCrossfadeSpec(
+    motionEnabled: Boolean,
+    crossfadeDurationMs: Int,
+    defaultInMs: Int,
+    defaultOutMs: Int,
+    delayMs: Int = 0,
+): ContentTransform {
+    if (!motionEnabled) {
+        return fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
+    }
+
+    val inMs = if (crossfadeDurationMs > 0) crossfadeDurationMs else defaultInMs
+    val outMs = if (crossfadeDurationMs > 0) (crossfadeDurationMs / 2).coerceAtLeast(1) else defaultOutMs
+    return fadeIn(tween(inMs, delayMillis = delayMs, easing = FastOutSlowInEasing)) togetherWith
+        fadeOut(tween(outMs))
 }
 
 internal fun playlistContextLabel(playlistName: String?): String? =

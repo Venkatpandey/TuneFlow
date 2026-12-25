@@ -1047,6 +1047,7 @@ private fun TuneFlowShell(
                 CrossfadePreference.Medium -> "4 seconds"
                 CrossfadePreference.Long -> "8 seconds"
             },
+        crossfadeDurationMs = crossfadePreference.durationMs,
         autoFocusNowPlayingTransport = shellState.autoFocusNowPlayingTransport,
         onSectionSelected = navigationActions::openSection,
         onNowPlaying = navigationActions::openNowPlaying,

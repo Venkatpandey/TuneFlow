@@ -25,16 +25,18 @@ import com.tuneflow.core.player.QueueItem
 internal fun NowPlayingArtworkBackground(
     item: QueueItem?,
     cinematic: Boolean,
+    crossfadeDurationMs: Int,
     modifier: Modifier = Modifier,
 ) {
     val motion = LocalTuneFlowMotion.current
+    val inMs = if (crossfadeDurationMs > 0) crossfadeDurationMs else CINEMATIC_ART_CROSSFADE_MS
+    val outMs = if (crossfadeDurationMs > 0) (crossfadeDurationMs / 2).coerceAtLeast(1) else CINEMATIC_ART_CROSSFADE_MS / 2
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AnimatedContent(
             targetState = item,
             transitionSpec = {
                 if (motion.enabled) {
-                    fadeIn(tween(CINEMATIC_ART_CROSSFADE_MS, easing = FastOutSlowInEasing)) togetherWith
-                        fadeOut(tween(CINEMATIC_ART_CROSSFADE_MS / 2))
+                    fadeIn(tween(inMs, easing = FastOutSlowInEasing)) togetherWith fadeOut(tween(outMs))
                 } else {
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 }
