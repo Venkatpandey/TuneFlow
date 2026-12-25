@@ -1,20 +1,14 @@
 package com.tuneflow.core.player
 
-import android.os.SystemClock
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val RAMP_STEP_MS = 50L
-private const val HANDOFF_TIMEOUT_MS = 3_000L
-private const val SEEK_WAIT_TIMEOUT_MS = 500L
-private const val ALIGN_TOLERANCE_MS = 60L
-private const val ALIGN_MAX_ATTEMPTS = 3
 
 internal fun crossfadeEligible(
     currentIndex: Int,
@@ -33,106 +27,112 @@ internal fun crossfadeEligible(
 class CrossfadeController(
     private val playerFactory: () -> ExoPlayer,
     private val scope: CoroutineScope,
-    private val onCancelled: () -> Unit = {},
+    private val onTrackAdvanced: (Int) -> Unit,
+    private val onActivePlayerChanged: (ExoPlayer) -> Unit,
 ) {
     private var durationMs: Int = 0
+    private var primary: ExoPlayer? = null
     private var secondary: ExoPlayer? = null
+    private var lead: ExoPlayer? = null
+    private var nextDeck: ExoPlayer? = null
+    private var queue: PlaybackQueue = PlaybackQueue()
     private var activeJob: Job? = null
     private var started = false
-    private var primary: ExoPlayer? = null
 
     val isActive: Boolean
         get() = started
+
+    val activePlayer: ExoPlayer?
+        get() = lead
+
+    fun bind(primaryPlayer: ExoPlayer) {
+        if (primary == null) {
+            primary = primaryPlayer
+            attachListener(primaryPlayer)
+        }
+        if (secondary == null) {
+            secondary = playerFactory().also(::attachListener)
+        }
+        if (lead == null) {
+            lead = primary
+            nextDeck = secondary
+        }
+    }
+
+    fun startQueue(
+        primaryPlayer: ExoPlayer,
+        newQueue: PlaybackQueue,
+    ) {
+        bind(primaryPlayer)
+        activeJob?.cancel()
+        activeJob = null
+        queue = newQueue
+        secondary?.stop()
+        secondary?.clearMediaItems()
+        lead = primary
+        nextDeck = secondary
+        started = false
+        primary?.volume = 1f
+    }
 
     fun setDurationMs(value: Int) {
         durationMs = value.coerceAtLeast(0)
         if (durationMs == 0) cancel()
     }
 
-    fun maybeStart(
-        primary: ExoPlayer,
-        queue: PlaybackQueue,
-    ): Boolean {
-        val eligible =
-            !started &&
-                queue.items.isNotEmpty() &&
-                primary.isPlaying &&
-                crossfadeEligible(
-                    currentIndex = queue.currentIndex,
-                    itemCount = queue.items.size,
-                    durationMs = primary.duration,
-                    positionMs = primary.currentPosition,
-                    fadeMs = durationMs,
-                )
-        if (!eligible) return false
-
-        this.primary = primary
-        val deck =
-            secondary ?: playerFactory().also { newDeck ->
-                newDeck.addListener(
-                    object : Player.Listener {
-                        override fun onPlayerError(error: PlaybackException) {
-                            scope.launch { cancel() }
-                        }
-                    },
-                )
-                secondary = newDeck
-            }
-        deck.stop()
-        deck.clearMediaItems()
-        deck.volume = 0f
-        deck.playWhenReady = true
-        deck.setMediaItem(queue.items[queue.currentIndex + 1].toMediaItem())
-        deck.prepare()
-        deck.play()
-
-        started = true
-        activeJob =
-            scope.launch {
-                val steps = (durationMs / RAMP_STEP_MS).toInt().coerceAtLeast(1)
-                for (step in 1..steps) {
-                    val t = step.toFloat() / steps
-                    primary.volume = 1f - t
-                    deck.volume = t
-                    delay(RAMP_STEP_MS)
-                }
-            }
-        return true
-    }
-
-    fun onPrimaryTransitioned(primary: ExoPlayer) {
-        val deck = secondary
-        if (!started || deck == null) {
-            cancel(primary)
-            return
-        }
-
-        activeJob?.cancel()
-        activeJob =
-            scope.launch {
-                awaitPrimaryReady(primary)
-                primary.playWhenReady = true
-                alignToDeck(primary, deck)
-                awaitPrimaryReady(primary)
-                primary.volume = 1f
-                deck.volume = 0f
+    fun tick(): Boolean {
+        var didStart = false
+        val currentLead = lead
+        val deck = nextDeck
+        if (currentLead != null && deck != null && durationMs > 0 && !started) {
+            val nextIndex = queue.currentIndex + 1
+            val eligible =
+                nextIndex in queue.items.indices &&
+                    currentLead.isPlaying &&
+                    crossfadeEligible(
+                        currentIndex = queue.currentIndex,
+                        itemCount = queue.items.size,
+                        durationMs = currentLead.duration,
+                        positionMs = currentLead.currentPosition,
+                        fadeMs = durationMs,
+                    )
+            if (eligible) {
                 deck.stop()
                 deck.clearMediaItems()
-                started = false
+                deck.volume = 0f
+                deck.playWhenReady = true
+                deck.setMediaItem(queue.items[nextIndex].toMediaItem())
+                deck.prepare()
+                deck.play()
+
+                started = true
+                activeJob =
+                    scope.launch {
+                        val steps = (durationMs / RAMP_STEP_MS).toInt().coerceAtLeast(1)
+                        for (step in 1..steps) {
+                            val t = step.toFloat() / steps
+                            currentLead.volume = 1f - t
+                            deck.volume = t
+                            delay(RAMP_STEP_MS)
+                        }
+                    }
+                didStart = true
             }
+        }
+        return didStart
     }
 
-    fun cancel(primary: ExoPlayer? = null) {
+    fun cancel(primaryPlayer: ExoPlayer? = null) {
         activeJob?.cancel()
         activeJob = null
-        secondary?.let { deck ->
-            deck.stop()
-            deck.clearMediaItems()
-        }
+        secondary?.stop()
+        secondary?.clearMediaItems()
         started = false
-        (primary ?: this.primary)?.volume = 1f
-        this.primary = null
-        onCancelled()
+        val restoredLead = primaryPlayer ?: primary
+        lead = restoredLead
+        nextDeck = secondary
+        restoredLead?.volume = 1f
+        restoredLead?.let(onActivePlayerChanged)
     }
 
     fun release() {
@@ -141,38 +141,40 @@ class CrossfadeController(
         secondary?.release()
         secondary = null
         started = false
-        onCancelled()
     }
 
-    private suspend fun awaitPrimaryReady(primary: ExoPlayer) {
-        val deadline = SystemClock.uptimeMillis() + HANDOFF_TIMEOUT_MS
-        while (isActive && (primary.playbackState != Player.STATE_READY || !primary.playWhenReady || !primary.isPlaying)) {
-            if (SystemClock.uptimeMillis() >= deadline) return
-            delay(20L)
-        }
+    private fun attachListener(player: ExoPlayer) {
+        player.addListener(
+            object : Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_ENDED && started && player === lead) {
+                        advance()
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    if (player === secondary) {
+                        scope.launch { cancel() }
+                    }
+                }
+            },
+        )
     }
 
-    private suspend fun alignToDeck(
-        primary: ExoPlayer,
-        deck: ExoPlayer,
-    ) {
-        repeat(ALIGN_MAX_ATTEMPTS) {
-            awaitPrimaryReady(primary)
-            val target = deck.currentPosition.coerceAtLeast(0L)
-            primary.seekTo(target)
-            awaitPrimaryPosition(primary, target)
-            if (deck.currentPosition - primary.currentPosition <= ALIGN_TOLERANCE_MS) return
-        }
-    }
-
-    private suspend fun awaitPrimaryPosition(
-        primary: ExoPlayer,
-        minPositionMs: Long,
-    ) {
-        val deadline = SystemClock.uptimeMillis() + SEEK_WAIT_TIMEOUT_MS
-        while (isActive && primary.currentPosition < minPositionMs) {
-            if (SystemClock.uptimeMillis() >= deadline) return
-            delay(10L)
-        }
+    private fun advance() {
+        val oldLead = lead ?: return
+        val newLead = nextDeck ?: return
+        val nextIndex = queue.currentIndex + 1
+        activeJob?.cancel()
+        activeJob = null
+        oldLead.stop()
+        oldLead.clearMediaItems()
+        oldLead.volume = 1f
+        newLead.volume = 1f
+        lead = newLead
+        nextDeck = oldLead
+        started = false
+        onTrackAdvanced(nextIndex)
+        onActivePlayerChanged(newLead)
     }
 }

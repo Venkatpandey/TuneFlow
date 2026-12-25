@@ -39,11 +39,13 @@ class TvPlayerManager(
     private var crossfadePollJob: Job? = null
     private var crossfadeDurationMs = 0
     private val _crossfadeTarget = MutableStateFlow<QueueItem?>(null)
+    var onSessionPlayerChanged: ((Player) -> Unit)? = null
     private val crossfadeController =
         CrossfadeController(
             playerFactory = { createPlayer(handleAudioFocus = false) },
             scope = scope,
-            onCancelled = { _crossfadeTarget.value = null },
+            onTrackAdvanced = ::onCrossfadeTrackAdvanced,
+            onActivePlayerChanged = ::onCrossfadeActivePlayerChanged,
         )
     private val listenSessionTracker = ListenSessionTracker(scope, scrobbleReporter)
 
@@ -67,6 +69,10 @@ class TvPlayerManager(
             exo.addListener(
                 object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (crossfadeDurationMs > 0) {
+                            updatePlaybackStatus()
+                            return
+                        }
                         _isPlaying.value = isPlaying
                         if (isPlaying) {
                             startCurrentListen()
@@ -82,6 +88,10 @@ class TvPlayerManager(
                     }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (crossfadeDurationMs > 0) {
+                            updatePlaybackStatus()
+                            return
+                        }
                         when (playbackState) {
                             Player.STATE_BUFFERING -> {
                                 pauseCurrentListen()
@@ -118,6 +128,14 @@ class TvPlayerManager(
                         playWhenReady: Boolean,
                         reason: Int,
                     ) {
+                        if (crossfadeDurationMs > 0) {
+                            if (!playWhenReady && crossfadeController.activePlayer === exo) {
+                                expectedToPlay = false
+                                crossfadeController.cancel(exo)
+                            }
+                            updatePlaybackStatus()
+                            return
+                        }
                         if (!playWhenReady) {
                             crossfadeController.cancel(exo)
                         }
@@ -133,6 +151,10 @@ class TvPlayerManager(
                         mediaItem: MediaItem?,
                         reason: Int,
                     ) {
+                        if (crossfadeDurationMs > 0) {
+                            updatePlaybackStatus()
+                            return
+                        }
                         lastError = null
                         if (reason.isNaturalTransition()) {
                             endCurrentListen()
@@ -148,10 +170,6 @@ class TvPlayerManager(
                         if (expectedToPlay) {
                             scheduleFallbackMonitor()
                         }
-                        if (crossfadeController.isActive && reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
-                            crossfadeController.onPrimaryTransitioned(exo)
-                            _crossfadeTarget.value = null
-                        }
                         updatePlaybackStatus()
                         persist()
                     }
@@ -161,6 +179,10 @@ class TvPlayerManager(
                         newPosition: Player.PositionInfo,
                         reason: Int,
                     ) {
+                        if (crossfadeDurationMs > 0) {
+                            updatePlaybackStatus()
+                            return
+                        }
                         _queue.update { it.seek(exo.currentPosition) }
                         updateQueueIndex(exo.currentMediaItemIndex)
                         updatePlaybackStatus()
@@ -170,6 +192,14 @@ class TvPlayerManager(
                     }
 
                     override fun onPlayerError(error: PlaybackException) {
+                        if (crossfadeDurationMs > 0) {
+                            pauseCurrentListen()
+                            lastError = error
+                            crossfadeController.cancel(exo)
+                            _isPlaying.value = false
+                            updatePlaybackStatus()
+                            return
+                        }
                         pauseCurrentListen()
                         lastError = error
                         crossfadeController.cancel(exo)
@@ -208,8 +238,25 @@ class TvPlayerManager(
             }
 
     fun setCrossfadeDurationMs(durationMs: Int) {
+        val wasEnabled = isCrossfadeEnabled()
         crossfadeDurationMs = durationMs
         crossfadeController.setDurationMs(durationMs)
+        if (durationMs > 0) {
+            crossfadeController.bind(player)
+            if (!wasEnabled && _queue.value.items.isNotEmpty()) {
+                val wasPlaying = _isPlaying.value || player.playWhenReady
+                preparePrimaryForCrossfade(
+                    index = _queue.value.currentIndex,
+                    playWhenReady = wasPlaying,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                )
+            }
+        } else if (wasEnabled) {
+            val wasPlaying = _isPlaying.value || activeDeck().playWhenReady
+            val positionMs = activeDeck().currentPosition.coerceAtLeast(0L)
+            crossfadeController.cancel(player)
+            rebuildPrimaryForGapless(wasPlaying, positionMs)
+        }
         restartCrossfadePolling()
     }
 
@@ -244,17 +291,33 @@ class TvPlayerManager(
         lastError = null
         expectedToPlay = playWhenReady
 
-        val mediaItems = items.map { it.toMediaItem() }
-        player.playWhenReady = playWhenReady
-        if (!playWhenReady) player.stop()
-        player.setMediaItems(mediaItems, queue.currentIndex, 0L)
-        player.repeatMode = Player.REPEAT_MODE_OFF
-        if (playWhenReady) {
-            player.prepare()
-            player.play()
-            scheduleFallbackMonitor()
+        if (isCrossfadeEnabled()) {
+            crossfadeController.bind(player)
+            player.playWhenReady = playWhenReady
+            if (!playWhenReady) player.stop()
+            queue.currentItem?.let { player.setMediaItem(it.toMediaItem()) }
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            if (playWhenReady) {
+                player.prepare()
+                player.play()
+                scheduleFallbackMonitor()
+            } else {
+                player.pause()
+            }
+            crossfadeController.startQueue(player, queue)
         } else {
-            player.pause()
+            val mediaItems = items.map { it.toMediaItem() }
+            player.playWhenReady = playWhenReady
+            if (!playWhenReady) player.stop()
+            player.setMediaItems(mediaItems, queue.currentIndex, 0L)
+            player.repeatMode = Player.REPEAT_MODE_OFF
+            if (playWhenReady) {
+                player.prepare()
+                player.play()
+                scheduleFallbackMonitor()
+            } else {
+                player.pause()
+            }
         }
         updatePlaybackStatus()
         persist()
@@ -264,8 +327,18 @@ class TvPlayerManager(
         if (_queue.value.items.isEmpty()) return
         lastError = null
         expectedToPlay = true
-        if (player.playbackState == Player.STATE_IDLE) player.prepare()
-        player.play()
+        if (isCrossfadeEnabled()) {
+            val active = crossfadeController.activePlayer
+            if (active != null && active !== player) {
+                active.play()
+            } else {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.play()
+            }
+        } else {
+            if (player.playbackState == Player.STATE_IDLE) player.prepare()
+            player.play()
+        }
         scheduleFallbackMonitor()
         restartCrossfadePolling()
         updatePlaybackStatus()
@@ -274,6 +347,21 @@ class TvPlayerManager(
     override fun pause() {
         pauseCurrentListen()
         expectedToPlay = false
+        if (isCrossfadeEnabled()) {
+            val positionMs = activeDeck().currentPosition.coerceAtLeast(0L)
+            crossfadeController.cancel(player)
+            if (_queue.value.items.isNotEmpty()) {
+                preparePrimaryForCrossfade(
+                    index = _queue.value.currentIndex,
+                    playWhenReady = false,
+                    positionMs = positionMs,
+                )
+            }
+            cancelFallbackMonitor()
+            updatePlaybackStatus()
+            persist()
+            return
+        }
         crossfadeController.cancel(player)
         player.pause()
         cancelFallbackMonitor()
@@ -282,6 +370,21 @@ class TvPlayerManager(
     }
 
     override fun seekTo(positionMs: Long) {
+        if (isCrossfadeEnabled()) {
+            val playWhenReady = activeDeck().playWhenReady
+            crossfadeController.cancel(player)
+            if (_queue.value.items.isNotEmpty()) {
+                preparePrimaryForCrossfade(
+                    index = _queue.value.currentIndex,
+                    playWhenReady = playWhenReady,
+                    positionMs = positionMs,
+                )
+            }
+            player.seekTo(positionMs)
+            _queue.update { it.seek(positionMs) }
+            updatePlaybackStatus()
+            return
+        }
         crossfadeController.cancel(player)
         player.seekTo(positionMs)
         _queue.update { it.seek(positionMs) }
@@ -295,24 +398,29 @@ class TvPlayerManager(
         val queue = _queue.value
         if (queue.items.isEmpty()) return
 
-        crossfadeController.cancel(player)
         val clamped = index.coerceIn(0, queue.items.lastIndex)
         listenSessionTracker.reset()
         lastError = null
         expectedToPlay = playWhenReady
-        player.playWhenReady = playWhenReady
-        if (!playWhenReady) player.stop()
-        player.seekToDefaultPosition(clamped)
-        if (playWhenReady && player.playbackState == Player.STATE_IDLE) {
-            player.prepare()
-        }
-        if (playWhenReady) {
-            player.play()
-            scheduleFallbackMonitor()
+        crossfadeController.cancel(player)
+        _queue.value = queue.copy(currentIndex = clamped, currentPositionMs = 0L)
+
+        if (isCrossfadeEnabled()) {
+            preparePrimaryForCrossfade(clamped, playWhenReady)
         } else {
-            player.pause()
+            player.playWhenReady = playWhenReady
+            if (!playWhenReady) player.stop()
+            player.seekToDefaultPosition(clamped)
+            if (playWhenReady && player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            if (playWhenReady) {
+                player.play()
+                scheduleFallbackMonitor()
+            } else {
+                player.pause()
+            }
         }
-        updateQueueIndex(clamped)
         updatePlaybackStatus()
         persist()
     }
@@ -321,12 +429,16 @@ class TvPlayerManager(
         if (_queue.value.items.isEmpty()) return
         lastError = null
         expectedToPlay = true
-        crossfadeController.cancel(player)
-        if (player.playbackState == Player.STATE_IDLE) {
-            player.prepare()
+        if (isCrossfadeEnabled()) {
+            preparePrimaryForCrossfade(_queue.value.currentIndex, true)
+        } else {
+            crossfadeController.cancel(player)
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.playWhenReady = true
+            player.play()
         }
-        player.playWhenReady = true
-        player.play()
         scheduleFallbackMonitor()
         updatePlaybackStatus()
     }
@@ -351,9 +463,21 @@ class TvPlayerManager(
     }
 
     override fun next() {
+        val queue = _queue.value
+        if (queue.items.isEmpty()) return
         listenSessionTracker.reset()
         lastError = null
         expectedToPlay = player.playWhenReady || _isPlaying.value
+        if (isCrossfadeEnabled()) {
+            val target = (queue.currentIndex + 1).coerceAtMost(queue.items.lastIndex)
+            crossfadeController.cancel(player)
+            _queue.value = queue.copy(currentIndex = target, currentPositionMs = 0L)
+            preparePrimaryForCrossfade(target, expectedToPlay)
+            scheduleFallbackMonitor()
+            updatePlaybackStatus()
+            persist()
+            return
+        }
         crossfadeController.cancel(player)
         player.seekToNextMediaItem()
         updateQueueIndex(player.currentMediaItemIndex)
@@ -363,9 +487,21 @@ class TvPlayerManager(
     }
 
     override fun previous() {
+        val queue = _queue.value
+        if (queue.items.isEmpty()) return
         listenSessionTracker.reset()
         lastError = null
         expectedToPlay = player.playWhenReady || _isPlaying.value
+        if (isCrossfadeEnabled()) {
+            val target = (queue.currentIndex - 1).coerceAtLeast(0)
+            crossfadeController.cancel(player)
+            _queue.value = queue.copy(currentIndex = target, currentPositionMs = 0L)
+            preparePrimaryForCrossfade(target, expectedToPlay)
+            scheduleFallbackMonitor()
+            updatePlaybackStatus()
+            persist()
+            return
+        }
         crossfadeController.cancel(player)
         player.seekToPreviousMediaItem()
         updateQueueIndex(player.currentMediaItemIndex)
@@ -374,9 +510,9 @@ class TvPlayerManager(
         persist()
     }
 
-    override fun currentPositionMs(): Long = player.currentPosition.coerceAtLeast(0L)
+    override fun currentPositionMs(): Long = activeDeck().currentPosition.coerceAtLeast(0L)
 
-    override fun durationMs(): Long = player.duration.coerceAtLeast(0L)
+    override fun durationMs(): Long = activeDeck().duration.coerceAtLeast(0L)
 
     override fun cyclePlaybackMode() {
         when (_playbackMode.value) {
@@ -388,15 +524,19 @@ class TvPlayerManager(
                 val currentItem = queue.currentItem
                 val remainingItems = queue.items.filterIndexed { index, _ -> index != queue.currentIndex }.shuffled()
                 val reorderedItems = listOfNotNull(currentItem) + remainingItems
-                val currentPositionMs = player.currentPosition.coerceAtLeast(0L)
+                val currentPositionMs = activeDeck().currentPosition.coerceAtLeast(0L)
 
                 _queue.value = queue.copy(items = reorderedItems, currentIndex = 0, currentPositionMs = currentPositionMs)
-                player.setMediaItems(reorderedItems.map { it.toMediaItem() }, 0, currentPositionMs)
-                player.repeatMode = Player.REPEAT_MODE_OFF
-                player.prepare()
-                if (expectedToPlay || _isPlaying.value) {
-                    player.playWhenReady = true
-                    player.play()
+                if (isCrossfadeEnabled()) {
+                    preparePrimaryForCrossfade(0, expectedToPlay || _isPlaying.value, currentPositionMs)
+                } else {
+                    player.setMediaItems(reorderedItems.map { it.toMediaItem() }, 0, currentPositionMs)
+                    player.repeatMode = Player.REPEAT_MODE_OFF
+                    player.prepare()
+                    if (expectedToPlay || _isPlaying.value) {
+                        player.playWhenReady = true
+                        player.play()
+                    }
                 }
                 _playbackMode.value = PlaybackMode.Shuffle
                 updatePlaybackStatus()
@@ -430,6 +570,82 @@ class TvPlayerManager(
     fun setScrobbleReporter(reporter: ScrobbleReporter) {
         listenSessionTracker.setReporter(reporter)
         if (player.isPlaying) startCurrentListen()
+    }
+
+    private fun isCrossfadeEnabled(): Boolean = crossfadeDurationMs > 0
+
+    private fun activeDeck(): ExoPlayer = if (isCrossfadeEnabled()) crossfadeController.activePlayer ?: player else player
+
+    private fun onCrossfadeTrackAdvanced(index: Int) {
+        _queue.update { queue ->
+            if (index in queue.items.indices) {
+                queue.copy(currentIndex = index, currentPositionMs = 0L)
+            } else {
+                queue
+            }
+        }
+        endCurrentListen()
+        cancelFallbackMonitor()
+        listenSessionTracker.onMediaChanged(
+            trackId = _queue.value.items.getOrNull(index)?.id,
+            forceNewSession = true,
+        )
+        if (activeDeck().isPlaying) startCurrentListen()
+        updatePlaybackStatus()
+        persist()
+    }
+
+    private fun onCrossfadeActivePlayerChanged(activePlayer: ExoPlayer) {
+        onSessionPlayerChanged?.invoke(activePlayer)
+        _crossfadeTarget.value = null
+        _isPlaying.value = activePlayer.isPlaying
+        updatePlaybackStatus()
+    }
+
+    private fun preparePrimaryForCrossfade(
+        index: Int,
+        playWhenReady: Boolean,
+        positionMs: Long = 0L,
+    ) {
+        val queue = _queue.value
+        val item = queue.items.getOrNull(index) ?: return
+        crossfadeController.cancel(player)
+        player.stop()
+        player.clearMediaItems()
+        player.playWhenReady = playWhenReady
+        player.setMediaItem(item.toMediaItem(), positionMs)
+        if (playWhenReady) {
+            player.prepare()
+            player.play()
+            scheduleFallbackMonitor()
+        } else {
+            player.prepare()
+            player.pause()
+        }
+        crossfadeController.startQueue(player, queue)
+    }
+
+    private fun rebuildPrimaryForGapless(
+        playWhenReady: Boolean,
+        positionMs: Long = player.currentPosition.coerceAtLeast(0L),
+    ) {
+        val queue = _queue.value
+        if (queue.items.isEmpty()) return
+        player.stop()
+        player.clearMediaItems()
+        player.playWhenReady = playWhenReady
+        player.setMediaItems(queue.items.map { it.toMediaItem() }, queue.currentIndex, positionMs)
+        player.repeatMode = if (_playbackMode.value == PlaybackMode.Loop) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+        if (playWhenReady) {
+            player.prepare()
+            player.play()
+            scheduleFallbackMonitor()
+        } else {
+            player.prepare()
+            player.pause()
+        }
+        updatePlaybackStatus()
+        persist()
     }
 
     private fun startCurrentListen() {
@@ -478,12 +694,19 @@ class TvPlayerManager(
         crossfadePollJob = null
         if (crossfadeDurationMs <= 0) return
 
+        crossfadeController.bind(player)
         crossfadePollJob =
             scope.launch {
                 while (isActive) {
-                    if (crossfadeController.maybeStart(player, _queue.value)) {
+                    if (crossfadeController.tick()) {
                         val queue = _queue.value
                         _crossfadeTarget.value = queue.items.getOrNull(queue.currentIndex + 1)
+                    }
+                    val active = crossfadeController.activePlayer
+                    if (active != null) {
+                        _isPlaying.value = active.isPlaying
+                        expectedToPlay = active.playWhenReady
+                        updatePlaybackStatus()
                     }
                     delay(CROSSFADE_POLL_INTERVAL_MS)
                 }
@@ -495,13 +718,21 @@ class TvPlayerManager(
         val queue = _queue.value
         val fallbackItem = queue.currentItem?.audioFallback(expectedToPlay) ?: return false
         val updatedItems = queue.items.mapIndexed { index, item -> if (index == queue.currentIndex) fallbackItem else item }
-        val updatedQueue = queue.copy(items = updatedItems, currentPositionMs = player.currentPosition.coerceAtLeast(0L))
+        val updatedQueue = queue.copy(items = updatedItems, currentPositionMs = activeDeck().currentPosition.coerceAtLeast(0L))
 
         _queue.value = updatedQueue
         lastError = null
-        player.setMediaItems(updatedItems.map { it.toMediaItem() }, updatedQueue.currentIndex, updatedQueue.currentPositionMs)
-        player.prepare()
-        if (expectedToPlay) player.play()
+        if (isCrossfadeEnabled()) {
+            preparePrimaryForCrossfade(
+                index = updatedQueue.currentIndex,
+                playWhenReady = expectedToPlay,
+                positionMs = updatedQueue.currentPositionMs,
+            )
+        } else {
+            player.setMediaItems(updatedItems.map { it.toMediaItem() }, updatedQueue.currentIndex, updatedQueue.currentPositionMs)
+            player.prepare()
+            if (expectedToPlay) player.play()
+        }
         scheduleFallbackMonitor()
         persist()
         return true
@@ -521,8 +752,9 @@ class TvPlayerManager(
     }
 
     private fun updatePlaybackStatus() {
+        val deck = activeDeck()
         val suppressionMessage =
-            if (player.playWhenReady && player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+            if (deck.playWhenReady && deck.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
                 "Playback is currently suppressed by the device."
             } else {
                 null
@@ -531,14 +763,14 @@ class TvPlayerManager(
         _playbackStatus.value =
             PlaybackStatus(
                 phase =
-                    when (player.playbackState) {
+                    when (deck.playbackState) {
                         Player.STATE_BUFFERING -> PlaybackPhase.Buffering
                         Player.STATE_READY -> PlaybackPhase.Ready
                         Player.STATE_ENDED -> PlaybackPhase.Ended
                         else -> PlaybackPhase.Idle
                     },
                 currentIndex = _queue.value.currentIndex,
-                expectedToPlay = expectedToPlay || player.playWhenReady,
+                expectedToPlay = expectedToPlay || deck.playWhenReady,
                 errorCategory = lastError?.errorCodeName,
                 errorMessage = lastError?.localizedMessage ?: suppressionMessage,
             )
@@ -547,7 +779,7 @@ class TvPlayerManager(
     private fun persist() {
         scope.launch {
             queueStore.save(
-                _queue.value.copy(currentPositionMs = player.currentPosition.coerceAtLeast(0L)),
+                _queue.value.copy(currentPositionMs = activeDeck().currentPosition.coerceAtLeast(0L)),
             )
         }
     }

@@ -17,6 +17,9 @@ class TuneFlowPlaybackService : MediaSessionService() {
         super.onCreate()
         manager = PlayerGraph.get(applicationContext)
         session = MediaSession.Builder(this, manager.player).build()
+        manager.onSessionPlayerChanged = { player ->
+            session.setPlayer(player)
+        }
         serviceScope.launch {
             manager.restore()
         }
