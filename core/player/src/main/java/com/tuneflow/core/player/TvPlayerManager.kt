@@ -38,7 +38,7 @@ class TvPlayerManager(
     private var fallbackMonitorJob: Job? = null
     private var crossfadePollJob: Job? = null
     private var crossfadeDurationMs = 0
-    private val crossfadeController = CrossfadeController(::createPlayer, scope)
+    private val crossfadeController = CrossfadeController({ createPlayer(handleAudioFocus = false) }, scope)
     private val listenSessionTracker = ListenSessionTracker(scope, scrobbleReporter)
 
     private val _queue = MutableStateFlow(PlaybackQueue())
@@ -180,7 +180,7 @@ class TvPlayerManager(
         }
 
     @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
-    private fun createPlayer(): ExoPlayer =
+    private fun createPlayer(handleAudioFocus: Boolean = true): ExoPlayer =
         ExoPlayer.Builder(
             appContext,
             DefaultRenderersFactory(appContext)
@@ -195,7 +195,7 @@ class TvPlayerManager(
                         .setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
                         .build(),
-                    true,
+                    handleAudioFocus,
                 )
             }
 
