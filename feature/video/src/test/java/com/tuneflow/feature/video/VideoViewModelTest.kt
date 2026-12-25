@@ -1349,6 +1349,7 @@ private class VideoViewModelFakeAudio(
     var seekPositionMs: Long? = null
 
     override val queue: StateFlow<PlaybackQueue> = queueState
+    override val crossfadeTarget: StateFlow<QueueItem?> = MutableStateFlow(null)
     override val isPlaying: StateFlow<Boolean> = playingState
     override val playbackStatus: StateFlow<PlaybackStatus> = statusState
     override val playbackMode: StateFlow<PlaybackMode> = modeState

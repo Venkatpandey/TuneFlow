@@ -53,6 +53,8 @@ internal fun SettingsScreen(
     serverUrl: String,
     streamModeLabel: String,
     onCycleStreamMode: () -> Unit,
+    crossfadeLabel: String,
+    onCycleCrossfade: () -> Unit,
     preferredVideoServiceUrl: String,
     onPreferredVideoServiceUrlChanged: (String) -> Unit,
     buildInfo: AppBuildInfo,
@@ -140,6 +142,13 @@ internal fun SettingsScreen(
                 title = "Stream format",
                 summary = streamModeLabel,
                 onClick = onCycleStreamMode,
+            )
+        }
+        item(key = "playback-crossfade") {
+            SettingsActionRow(
+                title = "Crossfade",
+                summary = crossfadeLabel,
+                onClick = onCycleCrossfade,
             )
         }
 

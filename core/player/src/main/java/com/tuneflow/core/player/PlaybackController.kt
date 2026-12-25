@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 interface PlaybackController {
     val queue: StateFlow<PlaybackQueue>
+    val crossfadeTarget: StateFlow<QueueItem?>
     val isPlaying: StateFlow<Boolean>
     val playbackStatus: StateFlow<PlaybackStatus>
     val playbackMode: StateFlow<PlaybackMode>

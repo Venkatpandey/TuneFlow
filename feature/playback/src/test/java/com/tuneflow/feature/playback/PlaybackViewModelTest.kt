@@ -235,6 +235,7 @@ private class FakeController(
     var pauseCalled = false
 
     override val queue: StateFlow<PlaybackQueue> = queueState
+    override val crossfadeTarget: StateFlow<QueueItem?> = MutableStateFlow(null)
     override val isPlaying: StateFlow<Boolean> = playingState
     override val playbackStatus: StateFlow<PlaybackStatus> = statusState
     override val playbackMode: StateFlow<PlaybackMode> = playbackModeState

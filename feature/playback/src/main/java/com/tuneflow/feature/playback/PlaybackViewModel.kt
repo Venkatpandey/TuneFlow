@@ -7,6 +7,7 @@ import com.tuneflow.core.player.PlaybackMode
 import com.tuneflow.core.player.PlaybackPhase
 import com.tuneflow.core.player.PlaybackQueue
 import com.tuneflow.core.player.PlaybackStatus
+import com.tuneflow.core.player.QueueItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -33,6 +34,7 @@ data class NowPlayingUiState(
     val statusMessage: String? = null,
     val canRetry: Boolean = false,
     val playbackMode: PlaybackMode = PlaybackMode.Default,
+    val crossfadeTarget: QueueItem? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -63,12 +65,14 @@ class PlaybackViewModel(
             val playbackSnapshot =
                 combine(
                     playerManager.queue,
+                    playerManager.crossfadeTarget,
                     playerManager.isPlaying,
                     playerManager.playbackStatus,
                     playerManager.playbackMode,
-                ) { queue, isPlaying, playbackStatus, playbackMode ->
+                ) { queue, crossfadeTarget, isPlaying, playbackStatus, playbackMode ->
                     PlaybackSnapshot(
                         queue = queue,
+                        crossfadeTarget = crossfadeTarget,
                         isPlaying = isPlaying,
                         playbackStatus = playbackStatus,
                         playbackMode = playbackMode,
@@ -143,6 +147,7 @@ private fun LyricsLoadResult.toUiState(trackId: String): LyricsUiState =
 
 private data class PlaybackSnapshot(
     val queue: PlaybackQueue,
+    val crossfadeTarget: QueueItem?,
     val isPlaying: Boolean,
     val playbackStatus: PlaybackStatus,
     val playbackMode: PlaybackMode,
@@ -158,6 +163,7 @@ private fun PlaybackSnapshot.toUiState(playerManager: PlaybackController): NowPl
         statusMessage = buildStatusMessage(playbackStatus, isPlaying).takeIf { queue.currentItem != null },
         canRetry = queue.currentItem != null && !isPlaying && playbackStatus.errorCategory != null,
         playbackMode = playbackMode,
+        crossfadeTarget = crossfadeTarget,
     )
 
 private fun buildStatusMessage(
